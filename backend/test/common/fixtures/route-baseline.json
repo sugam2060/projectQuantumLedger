@@ -1,0 +1,382 @@
+[
+  {
+    "method": "GET",
+    "path": "/",
+    "public": true
+  },
+  {
+    "method": "POST",
+    "path": "/authentication/change-password",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/authentication/forgot-password",
+    "public": true
+  },
+  {
+    "method": "POST",
+    "path": "/authentication/login",
+    "public": true
+  },
+  {
+    "method": "POST",
+    "path": "/authentication/logout",
+    "public": true
+  },
+  {
+    "method": "POST",
+    "path": "/authentication/logout-all",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/authentication/me",
+    "public": false
+  },
+  {
+    "method": "PATCH",
+    "path": "/authentication/me",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/authentication/refresh",
+    "public": true
+  },
+  {
+    "method": "POST",
+    "path": "/authentication/register-owner",
+    "public": true
+  },
+  {
+    "method": "POST",
+    "path": "/authentication/reset-password",
+    "public": true
+  },
+  {
+    "method": "POST",
+    "path": "/authentication/terminal-login",
+    "public": true
+  },
+  {
+    "method": "GET",
+    "path": "/businesses/:businessId",
+    "public": false
+  },
+  {
+    "method": "PATCH",
+    "path": "/businesses/:businessId",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/businesses/:businessId/audit-logs",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/businesses/:businessId/branches",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/businesses/:businessId/branches/:branchId",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/businesses/:businessId/branches/:branchId/invitations",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/businesses/:businessId/branches/:branchId/invitations",
+    "public": false
+  },
+  {
+    "method": "DELETE",
+    "path": "/businesses/:businessId/branches/:branchId/invitations/:invitationId",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/businesses/:businessId/branches/:branchId/invitations/:invitationId/resend",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/businesses/:businessId/branches/:branchId/members",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/businesses/:businessId/branches/:branchId/members/:userId",
+    "public": false
+  },
+  {
+    "method": "PATCH",
+    "path": "/businesses/:businessId/branches/:branchId/members/:userId",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/businesses/:businessId/branches/:branchId/members/:userId/end-membership",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/businesses/:businessId/branches/:branchId/terminals/activate",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/businesses/:businessId/invitations",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/businesses/:businessId/invitations",
+    "public": false
+  },
+  {
+    "method": "DELETE",
+    "path": "/businesses/:businessId/invitations/:invitationId",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/businesses/:businessId/invitations/:invitationId/resend",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/businesses/:businessId/members",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/businesses/:businessId/members/:userId",
+    "public": false
+  },
+  {
+    "method": "PATCH",
+    "path": "/businesses/:businessId/members/:userId",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/businesses/:businessId/members/:userId/end-membership",
+    "public": false
+  },
+  {
+    "method": "DELETE",
+    "path": "/businesses/:businessId/members/:userId/overrides/:permissionKey",
+    "public": false
+  },
+  {
+    "method": "PUT",
+    "path": "/businesses/:businessId/members/:userId/overrides/:permissionKey",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/businesses/:businessId/roles",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/businesses/:businessId/roles",
+    "public": false
+  },
+  {
+    "method": "DELETE",
+    "path": "/businesses/:businessId/roles/:roleId",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/businesses/:businessId/roles/:roleId",
+    "public": false
+  },
+  {
+    "method": "PATCH",
+    "path": "/businesses/:businessId/roles/:roleId",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/businesses/:businessId/terminals",
+    "public": false
+  },
+  {
+    "method": "PATCH",
+    "path": "/businesses/:businessId/terminals/:terminalId",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/businesses/:businessId/terminals/:terminalId/reset-activation",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/businesses/:businessId/terminals/:terminalId/revoke",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/health/live",
+    "public": true
+  },
+  {
+    "method": "GET",
+    "path": "/health/ready",
+    "public": true
+  },
+  {
+    "method": "POST",
+    "path": "/invitations/accept",
+    "public": true
+  },
+  {
+    "method": "GET",
+    "path": "/invitations/preview",
+    "public": true
+  },
+  {
+    "method": "POST",
+    "path": "/onboarding",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/permissions",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/platform",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/platform/business-requests",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/platform/business-requests/:requestId",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/platform/business-requests/:requestId/reject",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/platform/business/:business_id",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/platform/business/:business_id/:branch_id",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/platform/businesses",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/platform/businesses/:businessId/branches",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/platform/businesses/create",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/platform/businesses/request",
+    "public": true
+  },
+  {
+    "method": "GET",
+    "path": "/platform/dashboard/summary",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/platform/user/change-password",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/platform/user/forgot-password",
+    "public": true
+  },
+  {
+    "method": "POST",
+    "path": "/platform/user/login",
+    "public": true
+  },
+  {
+    "method": "POST",
+    "path": "/platform/user/logout",
+    "public": true
+  },
+  {
+    "method": "POST",
+    "path": "/platform/user/logout-all",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/platform/user/me",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/platform/user/refresh",
+    "public": true
+  },
+  {
+    "method": "POST",
+    "path": "/platform/user/reset-password",
+    "public": true
+  },
+  {
+    "method": "GET",
+    "path": "/platform/users",
+    "public": false
+  },
+  {
+    "method": "PATCH",
+    "path": "/platform/users/:platformUserId",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/platform/users/invitations",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/platform/users/invitations/:invitationId/revoke",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/platform/users/invitations/accept",
+    "public": true
+  },
+  {
+    "method": "POST",
+    "path": "/platform/users/invite",
+    "public": false
+  }
+]

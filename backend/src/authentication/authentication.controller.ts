@@ -1,215 +1,268 @@
 import {
-  Controller,
-  Post,
   Body,
+  Controller,
   Get,
   HttpCode,
   HttpStatus,
-  Res as ResDecorator,
-  Req as ReqDecorator,
-  UnauthorizedException,
+  Patch,
+  Post,
+  Req,
+  Res,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { UserAuthService } from './authentication.service.user';
-import { ClientLoginDTO, ClientType } from './dto/clientLogin.dto';
-import { Public } from './decorators/public.decorator';
-import { RateLimit } from './decorators/rate-limit.decorator';
-import { RequiredRoles } from './decorators/required_permission.decorator';
-import type { AuthenticatedUser } from './strategies/jwt.strategy';
-import { AuthenticationMeHeadersDto } from './dto/authentication-me-headers.dto';
-import { AuthenticationMeHeaders } from './decorators/authentication-me-headers.decorator';
+import { AuditContext, type AuditRequestContext } from '../audit-logs';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { Public } from '../common/decorators/public.decorator';
+import {
+  StrictThrottle,
+  Throttle,
+} from '../common/decorators/strict-throttle.decorator';
+import type { AuthenticatedUser } from '../common/types';
+import { SelfService } from '../authorization';
+import { AuthCookieService } from './auth-cookie.service';
+import { AuthenticationService } from './authentication.service';
 import { AuthenticationLoginHeaders } from './decorators/authentication-login-headers.decorator';
+import { ClientTypeHeaders } from './decorators/client-type-headers.decorator';
+import { AuthenticationMeHeaders } from './decorators/authentication-me-headers.decorator';
+import { OwnerRegistrationHeaders } from './decorators/owner-registration-headers.decorator';
 import { AuthenticationLoginHeadersDto } from './dto/authentication-login-headers.dto';
+import { AuthenticationLogoutHeadersDto } from './dto/authentication-logout-headers.dto';
+import { AuthenticationMeHeadersDto } from './dto/authentication-me-headers.dto';
+import { ClientLoginDto, isBrowserClient } from './dto/client-login.dto';
+import { TerminalLoginDto } from './dto/terminal-login.dto';
+import { TerminalLoginHeadersDto } from './dto/terminal-login-headers.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 import { OwnerRegistrationDto } from './dto/owner-registration.dto';
 import { OwnerRegistrationHeadersDto } from './dto/owner-registration-headers.dto';
-import { OwnerRegistrationHeaders } from './decorators/owner-registration-headers.decorator';
+import { RefreshTokenDto } from './dto/refresh-token.dto';
+import {
+  ChangePasswordDto,
+  ForgotPasswordDto,
+  ResetPasswordDto,
+} from './dto/password.dto';
+import { PasswordResetService } from './password-reset.service';
+import { OptionalClientTypeHeadersDto } from './dto/optional-client-type-headers.dto';
+import { authMetadata, deliverTokens } from './utils/auth-response.util';
 
-interface AuthenticatedRequest extends Request {
-  user: AuthenticatedUser;
-}
-
+/** Business-user sign-in, token refresh, sign-out, /me and owner registration. */
 @Controller('authentication')
 export class AuthenticationController {
-  constructor(private readonly authService: UserAuthService) {}
+  constructor(
+    private readonly authService: AuthenticationService,
+    private readonly cookies: AuthCookieService,
+    private readonly passwordReset: PasswordResetService,
+  ) {}
 
   @Post('register-owner')
+  @StrictThrottle()
   @HttpCode(HttpStatus.CREATED)
   @Public()
-  @RateLimit({
-    requests: 10,
-    windowMs: 60 * 60_000,
-    errorMessage: 'Too many owner registration attempts. Try again later.',
-  })
+  @Throttle({ limit: 10, ttlMs: 60 * 60_000 })
   registerOwner(
     @Body() dto: OwnerRegistrationDto,
     @OwnerRegistrationHeaders() headers: OwnerRegistrationHeadersDto,
-    @ReqDecorator() request: Request,
+    @AuditContext() audit: AuditRequestContext,
   ) {
     return this.authService.registerOwner(dto, {
-      method: 'POST',
-      endpointPath: request.route?.path,
-      responseStatus: 201,
-      requestId: request.header('x-request-id'),
+      ...audit,
       clientType: headers.clientType,
-      ipAddress: request.ip,
-      userAgent: request.header('user-agent'),
+      responseStatus: 201,
     });
   }
 
   @Get('me')
-  @RateLimit({ requests: 60, windowMs: 60_000 })
+  @Throttle({ limit: 60, ttlMs: 60_000 })
   getCurrentUser(
-    @ReqDecorator() request: AuthenticatedRequest,
-    @AuthenticationMeHeaders()
-    headers: AuthenticationMeHeadersDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @AuthenticationMeHeaders() headers: AuthenticationMeHeadersDto,
   ) {
     return this.authService.getCurrentUser(
-      request.user,
+      user,
       headers.clientType,
       headers.terminalId,
       headers.initialLoad,
     );
   }
 
-  @Post('login')
-  @HttpCode(HttpStatus.OK)
-  @RateLimit({
-    requests: 100,
-    windowMs: 3600000, // 100 requests per hour
-    // Dynamic adjustment based on system load
-    dynamicAdjustment: true,
-    loadThreshold: 0.8,
-  })
-  @Public()
-  @RequiredRoles('users.login')
-  async login(
-    @Body() dto: ClientLoginDTO,
-    @AuthenticationLoginHeaders()
-    headers: AuthenticationLoginHeadersDto,
-    @ReqDecorator() req: Request,
-    @ResDecorator({ passthrough: true }) res: Response,
+  /** Own profile (name only). */
+  @Patch('me')
+  @SelfService()
+  @Throttle({ limit: 20, ttlMs: 60_000 })
+  updateProfile(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateProfileDto,
+    @AuditContext() audit: AuditRequestContext,
   ) {
-    const clientType = headers.clientType ?? ClientType.WEB;
-    const result = await this.authService.userLogin(dto, headers.terminalId, {
-      method: req.method,
-      endpointPath: req.route?.path,
-      responseStatus: 200,
-      requestId: req.header('x-request-id'),
-      clientType,
-      terminalId: headers.terminalId,
-      ipAddress: req.ip,
-      userAgent: req.header('user-agent'),
-    });
-    // For web clients, set the JWT and refresh token as HTTP-only cookies
-    if (clientType === ClientType.WEB) {
-      const cookieOptions = {
-        httpOnly: true,
-        secure: req.secure || req.headers['x-forwarded-proto'] === 'https',
-        maxAge: dto.remember ? 7 * 24 * 60 * 60 * 1000 : 15 * 60 * 1000, // 7 days or 15 minutes
-        sameSite: 'strict' as const,
-        path: '/',
-      };
+    return this.authService.updateProfile(user, dto, audit);
+  }
 
-      // Set access token cookie
-      res.cookie('access_token', result.accessToken, cookieOptions);
+  /** Staff sign-in on a POS terminal: credentials plus an activated terminal. */
+  @Post('terminal-login')
+  @StrictThrottle()
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ limit: 100, ttlMs: 3_600_000 })
+  @Public()
+  async terminalLogin(
+    @Body() dto: TerminalLoginDto,
+    @ClientTypeHeaders() headers: TerminalLoginHeadersDto,
+    @AuditContext() audit: AuditRequestContext,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const result = await this.authService.terminalLogin(
+      dto,
+      authMetadata(headers.clientType, dto.terminalId, audit, dto.deviceKey),
+    );
+    return deliverTokens(
+      result,
+      headers.clientType,
+      response,
+      this.cookies,
+      'user',
+    );
+  }
 
-      // Set refresh token cookie if provided and remember is true
-      if (result.refreshToken && dto.remember) {
-        const refreshTokenOptions = {
-          ...cookieOptions,
-          maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days for refresh token
-        };
-        res.cookie('refresh_token', result.refreshToken, refreshTokenOptions);
-      }
+  @Post('login')
+  @StrictThrottle()
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ limit: 100, ttlMs: 3_600_000 })
+  @Public()
+  async login(
+    @Body() dto: ClientLoginDto,
+    @AuthenticationLoginHeaders() headers: AuthenticationLoginHeadersDto,
+    @AuditContext() audit: AuditRequestContext,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const result = await this.authService.login(
+      dto,
+      authMetadata(
+        headers.clientType,
+        headers.terminalId,
+        audit,
+        headers.deviceKey,
+      ),
+    );
+    return deliverTokens(
+      result,
+      headers.clientType,
+      response,
+      this.cookies,
+      'user',
+    );
+  }
 
-      // Return the result without the tokens for web clients since they're in cookies
-      const { accessToken, refreshToken, ...resultWithoutTokens } = result;
-      return resultWithoutTokens;
+  @Post('refresh')
+  @StrictThrottle()
+  @HttpCode(HttpStatus.OK)
+  @Public()
+  async refresh(
+    @Body() dto: RefreshTokenDto,
+    @AuthenticationLoginHeaders() headers: AuthenticationLoginHeadersDto,
+    @AuditContext() audit: AuditRequestContext,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const browser = isBrowserClient(headers.clientType);
+    const token =
+      dto.refreshToken ??
+      (browser ? this.cookies.readRefreshCookie(request) : undefined);
+    try {
+      const result = await this.authService.refresh(
+        token,
+        authMetadata(headers.clientType, headers.terminalId, audit),
+      );
+      return deliverTokens(
+        result,
+        headers.clientType,
+        response,
+        this.cookies,
+        'user',
+      );
+    } catch (error) {
+      if (browser) this.cookies.clearRefreshCookie(response, 'user');
+      throw error;
     }
+  }
 
-    // For mobile and desktop clients, return the JWT in the response body
+  /** Ends the current session. Always 204, even for an unknown token. */
+  @Post('logout')
+  @Public()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async logout(
+    @Body() dto: RefreshTokenDto,
+    @ClientTypeHeaders() headers: AuthenticationLogoutHeadersDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    const browser = isBrowserClient(headers.clientType);
+    await this.authService.logout(
+      dto.refreshToken ??
+        (browser ? this.cookies.readRefreshCookie(request) : undefined),
+    );
+    if (browser) this.cookies.clearRefreshCookie(response, 'user');
+  }
+
+  /** Ends every session of the signed-in user (all devices). */
+  @Post('logout-all')
+  @SelfService()
+  @StrictThrottle()
+  @HttpCode(HttpStatus.OK)
+  async logoutAll(
+    @CurrentUser() user: AuthenticatedUser,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const result = await this.authService.logoutAll(user);
+    this.cookies.clearRefreshCookie(response, 'user');
     return result;
   }
 
-  @RequiredRoles('users.refresh')
-  @Post('refresh')
+  /** Changes the password, signs out every device, returns a new session. */
+  @Post('change-password')
+  @SelfService()
+  @StrictThrottle()
   @HttpCode(HttpStatus.OK)
-  @Public()
-  async refreshToken(
-    @Body('refreshToken') refreshToken: string | undefined,
-    @AuthenticationLoginHeaders() headers: AuthenticationLoginHeadersDto,
-    @ReqDecorator() req: Request,
-    @ResDecorator({ passthrough: true }) res: Response,
+  async changePassword(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: ChangePasswordDto,
+    @ClientTypeHeaders() headers: OptionalClientTypeHeadersDto,
+    @AuditContext() audit: AuditRequestContext,
+    @Res({ passthrough: true }) response: Response,
   ) {
-    // For web clients, try to get refresh token from cookie if not in body
-    const clientType = headers.clientType ?? ClientType.WEB;
-    let token = refreshToken;
+    const result = await this.authService.changePassword(
+      user,
+      dto,
+      authMetadata(headers.clientType, undefined, audit),
+    );
+    return deliverTokens(
+      result,
+      headers.clientType,
+      response,
+      this.cookies,
+      'user',
+    );
+  }
 
-    if (clientType === 'web' && !token) {
-      token = req.cookies?.refresh_token;
-    }
+  /** Always 202: never reveals whether the email has an account. */
+  @Post('forgot-password')
+  @Public()
+  @StrictThrottle()
+  @HttpCode(HttpStatus.ACCEPTED)
+  forgotPassword(@Body() dto: ForgotPasswordDto) {
+    this.passwordReset.requestResetInBackground('user', dto.email);
+    return {
+      message:
+        'If an account exists for this email, a reset link has been sent.',
+    };
+  }
 
-    if (!token) {
-      throw new UnauthorizedException('Refresh token is required');
-    }
-
-    try {
-      // Validate refresh token and generate new tokens
-      const result = await this.authService.refreshAccessToken(
-        token,
-        headers.terminalId,
-        {
-          method: req.method,
-          endpointPath: req.route?.path,
-          responseStatus: 200,
-          requestId: req.header('x-request-id'),
-          clientType,
-          terminalId: headers.terminalId,
-          ipAddress: req.ip,
-          userAgent: req.header('user-agent'),
-        },
-      );
-
-      // For web clients, set new tokens as cookies
-      if (clientType === 'web') {
-        const cookieOptions = {
-          httpOnly: true,
-          secure: req.secure || req.headers['x-forwarded-proto'] === 'https',
-          maxAge: 15 * 60 * 1000, // 15 minutes for access token
-          sameSite: 'strict' as const,
-          path: '/',
-        };
-
-        res.cookie('access_token', result.accessToken, cookieOptions);
-
-        // If new refresh token is generated, set it as cookie too
-        if (result.refreshToken) {
-          const refreshTokenOptions = {
-            ...cookieOptions,
-            maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days for refresh token
-          };
-          res.cookie('refresh_token', result.refreshToken, refreshTokenOptions);
-
-          // Return result without tokens for web clients
-          const {
-            accessToken,
-            refreshToken: newRefreshToken,
-            ...resultWithoutTokens
-          } = result;
-          return resultWithoutTokens;
-        } else {
-          // Return result without access token for web clients
-          const { accessToken, ...resultWithoutAccessToken } = result;
-          return resultWithoutAccessToken;
-        }
-      }
-
-      // For mobile/desktop clients, return tokens in response body
-      return result;
-    } catch (error) {
-      // Remove refresh token from Redis on invalid token
-      await this.authService.invalidateRefreshToken(token);
-      throw error;
-    }
+  /** Sets a new password from an emailed link; signs out every device. */
+  @Post('reset-password')
+  @Public()
+  @StrictThrottle()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async resetPassword(
+    @Body() dto: ResetPasswordDto,
+    @AuditContext() audit: AuditRequestContext,
+  ): Promise<void> {
+    await this.passwordReset.reset('user', dto.token, dto.newPassword, audit);
   }
 }

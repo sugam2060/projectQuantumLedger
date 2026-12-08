@@ -193,9 +193,7 @@ rotate, so a refresh token should only be used once.
 
 The `x-client-type` header controls web behavior. For web, the controller sets
 new HTTP-only cookies and omits the tokens from the response body. For desktop
-and mobile, tokens are returned in JSON. `@RequiredRoles('users.refresh')` is
-present in code, but this route is public, so the permission guard skips that
-check. For mobile and desktop, `x-terminal-id` is required and must be active and match the user's membership. Web clients may omit it; refresh then uses the sole active membership and its assigned branch (or business-wide scope). A supplied terminal is still validated. The server issues a token with the current role ID and version. Owners with a role-free membership can also
+and mobile, tokens are returned in JSON. For mobile and desktop, `x-terminal-id` is required and must be active and match the user's membership. Web clients may omit it; refresh then uses the sole active membership and its assigned branch (or business-wide scope). A supplied terminal is still validated. The server issues a token with the current role ID and version. Owners with a role-free membership can also
 refresh; their response has an empty effective-permission list and the token
 omits role claims. Non-owners need an assigned role. The effective permission
 snapshot is returned separately from the JWT so the client can refresh its
@@ -300,6 +298,8 @@ limited. **Idempotency:** read-only.
 
 **Description:** Returns a paginated, newest-first directory of businesses
 registered on the platform, including both active and inactive businesses.
+**Path:** `GET /api/v1/platform/businesses` is canonical. `GET /api/v1/platform` is a
+deprecated alias served by the same handler and will be removed.
 The response contains basic business and primary contact details and does not
 include PAN values or document URLs. **Auth:** signed-in platform manager
 (platform-user JWT); `Authorization` and `x-client-type` headers are required,
@@ -545,7 +545,7 @@ payload replays the original response. **Audit:** required. **Success:** 201.
 **Description:** Creates a platform-user invitation and queues a magic-link
 email. The invite is stored with a SHA-256 token hash and expires after seven
 days. The link opens
-`FRONTEND_BASE_URL/accept/invite/<token-hash>`. **Auth:** signed-in platform
+`PLATFORM_FRONTEND_BASE_URL/accept-invitation?token=<token>` (the single-use token is only in the email; the database stores its SHA-256). **Auth:** signed-in platform
 user; `x-client-type` must be `web`, `desktop`, or `mobile`. **Errors:** 400
 for invalid body or headers; 401 when signed out; 403 for a non-platform user;
 409 if the email already belongs to a platform user, has an open invite, or the
@@ -625,7 +625,8 @@ one-time. **Success:** 201.
       "roleId": null,
       "branchId": null,
       "initialTerminalId": "6f806a43-405a-44e8-81be-27a68379c646",
-      "initialBranchId": "01234567-89ab-4cde-8f01-23456789abcd"
+      "initialBranchId": "01234567-89ab-4cde-8f01-23456789abcd",
+      "initialDeviceKey": "43-character base64url string, shown once"
     }
   }
 }
@@ -721,140 +722,6 @@ Mobile/desktop receive tokens in the response body.
 }
 ```
 
-## Endpoint role access management
-
-### `GET /api/v1/business/endpoint-access/endpoints`
-
-**Description:** Lists the code-registered endpoints that carry
-`@RequiredRoles` metadata, including their endpoint keys, controller/method,
-HTTP method, and path. This is a catalog; it does not list a business's current
-role configuration. **Auth:** public. **Rate limit:** none. **Errors:** none
-specific to the handler. **Idempotency:** read-only.
-
-```json
-{
-  "phase": 1,
-  "endpoint": "GET /api/v1/business/endpoint-access/endpoints",
-  "requestData": {
-    "pathParams": {},
-    "queryParams": null,
-    "headers": {},
-    "body": null
-  },
-  "responseData": {
-    "httpStatus": 200,
-    "body": [
-      {
-        "endpointKey": "users.login",
-        "controller": "AuthenticationController",
-        "method": "POST",
-        "path": "/authentication/login"
-      }
-    ]
-  }
-}
-```
-
-### `GET /api/v1/business/endpoint-access`
-
-**Description:** Lists endpoint-role configuration for the authenticated
-business. Only the active business owner can manage or list these settings; the
-service validates both the signed owner claim and the active owner membership.
-**Auth:** signed-in business owner. **Rate limit:** none. **Errors:** 401 for
-authentication failure, 403 when the active owner check fails.
-**Idempotency:** read-only.
-
-```json
-{
-  "phase": 1,
-  "endpoint": "GET /api/v1/business/endpoint-access",
-  "requestData": {
-    "pathParams": {},
-    "queryParams": null,
-    "headers": {
-      "Authorization": "Bearer <access-token>"
-    },
-    "body": null
-  },
-  "responseData": {
-    "httpStatus": 200,
-    "body": [
-      {
-        "endpointKey": "users.login",
-        "roleIds": ["9abcde01-2345-4f67-89ab-cdef01234567"]
-      }
-    ]
-  }
-}
-```
-
-### `PUT /api/v1/business/endpoint-access/:endpointKey`
-
-**Description:** Replaces the allowed role-template IDs for one registered
-endpoint in the authenticated business. The endpoint key must exist in the
-catalog, and each role must be a global role or belong to the active business.
-**Auth:** signed-in business owner. **Rate limit:** none. **Errors:** 400 for an
-invalid/unregistered key, empty/duplicate/invalid role IDs, or roles outside
-the business; 401 for authentication failure; 403 when the owner check fails.
-**Idempotency:** yes; repeating the same role list results in the same
-configuration.
-
-```json
-{
-  "phase": 1,
-  "endpoint": "PUT /api/v1/business/endpoint-access/users.login",
-  "requestData": {
-    "pathParams": {
-      "endpointKey": "users.login"
-    },
-    "queryParams": null,
-    "headers": {
-      "Authorization": "Bearer <owner-access-token>",
-      "Content-Type": "application/json"
-    },
-    "body": {
-      "roleIds": ["9abcde01-2345-4f67-89ab-cdef01234567"]
-    }
-  },
-  "responseData": {
-    "httpStatus": 200,
-    "body": {
-      "endpointKey": "users.login",
-      "roleIds": ["9abcde01-2345-4f67-89ab-cdef01234567"]
-    }
-  }
-}
-```
-
-### `DELETE /api/v1/business/endpoint-access/:endpointKey`
-
-**Description:** Clears all role assignments for the endpoint key in the
-authenticated business. **Auth:** signed-in business owner. **Rate limit:**
-none. **Errors:** 400 for an invalid endpoint key, 401 for authentication
-failure, 403 when the owner check fails. **Idempotency:** yes; clearing an
-already-cleared configuration leaves it cleared.
-
-```json
-{
-  "phase": 1,
-  "endpoint": "DELETE /api/v1/business/endpoint-access/users.login",
-  "requestData": {
-    "pathParams": {
-      "endpointKey": "users.login"
-    },
-    "queryParams": null,
-    "headers": {
-      "Authorization": "Bearer <owner-access-token>"
-    },
-    "body": null
-  },
-  "responseData": {
-    "httpStatus": 204,
-    "body": null
-  }
-}
-```
-
 ## Notes for API consumers
 
 - `Authorization: Bearer <access-token>` is used for private routes. For web
@@ -862,27 +729,23 @@ already-cleared configuration leaves it cleared.
   `x-client-type: web` is supplied.
 - User login reads `client_type` from the JSON body. Platform login prefers the
   `x-client-type` header and falls back to the optional body field.
-- Public endpoints bypass `PermissionGuard`, even if they have
-  `@RequiredRoles` metadata.
-- The current catalog includes `users.login` and `users.refresh`, but both
-  routes are public. Their endpoint-role configuration therefore does not
-  protect those routes; public login/refresh is controlled by credentials and
-  token validation instead.
+- Business routes with `:businessId` require permissions (`@RequiredPermission`),
+  decided in the database by `app.has_permission` (owner, branch scope,
+  allow/deny overrides, role grants). Denials are one generic 403; a malformed
+  `:businessId`/`:branchId` is 400. See `src/authorization/README.md`.
+- Platform routes require platform permissions derived from the staff member's
+  platform role (`admin`, `manager`, `support`; bootstrap acts as admin).
 - `@RateLimit` limits are enforced by the global rate-limit guard. Routes with
   no `@RateLimit` decorator have no route-specific limit.
-- The endpoint catalog contains only routes currently decorated with
-  `@RequiredRoles`; it is not a list of every API route.
 ## GET /api/v1/businesses/{businessId}
 
-**Description:** Returns the authenticated owner's business profile and current
-activation state. **Auth:** business owner only; the JWT must identify the same
-business as the path parameter. Platform users and non-owner users are denied.
-The route is registered with the `business.read` permission key; the owner-only
-check also applies after the global permission guard.
+**Description:** Returns the business profile and current activation state.
+**Auth:** `business:read` in that business (the owner, or a member whose role or
+overrides grant it). Platform tokens are denied.
 **Headers:** `Authorization: Bearer <owner-access-token>` and optional
 `x-client-type: web|desktop|mobile` (used by client-specific authentication
 behavior; not a business selector). **Errors:** 400 for an invalid UUID, 401 for
-missing/invalid authentication, 403 unless the caller is the owner of that
+missing/invalid authentication, 403 without `business:read` in that
 business, and 404 when the business does not exist. PAN and registration
 document references are not returned.
 
@@ -926,8 +789,8 @@ document references are not returned.
 ## PATCH /api/v1/businesses/{businessId}
 
 **Description:** Updates approved business profile fields and optionally replaces
-business documents. **Auth:** only the active business owner for the path business;
-the route is registered with `business.update`. **Headers:**
+business documents. **Auth:** `business:update` in the path business (owner and
+admins by default). **Headers:**
 `Authorization: Bearer <owner-access-token>`, `Idempotency-Key`, and
 `x-client-type: web|desktop|mobile`. Use multipart form data; the client must set
 the multipart boundary. **Permitted fields:** `reason` (required), `displayName`,
@@ -989,9 +852,8 @@ or documents, or an empty update; 503 if the idempotency service is unavailable.
 ## GET /api/v1/businesses/{businessId}/branches
 
 **Description:** Lists business branches with their current operational status.
-**Auth:** the active owner or a business member with an explicit `branches.read`
-role assignment. This endpoint fails closed until roles are configured. A
-branch-scoped membership sees only its assigned branch; a membership with a null
+**Auth:** `branch:read` in the business (the owner, or a member whose role or
+overrides grant it). A branch-scoped membership sees only its assigned branch; a membership with a null
 branch assignment and the owner see all branches in the business. Platform users
 are denied. **Headers:** `Authorization: Bearer <access-token>` and optional
 `x-client-type: web|desktop|mobile` (required when using the web access-token
@@ -1050,10 +912,9 @@ unconfigured `branches.read`; 503 for an unexpected database failure.
 ## GET /api/v1/businesses/{businessId}/branches/{branchId}
 
 **Description:** Reads a branch profile and current operational summary.
-**Auth:** the active owner or a business member with an explicit `branches.read`
-role assignment. A branch-scoped member can read only their assigned branch; a
-business-wide member and the owner can read any branch in the business. Role
-configuration is required for non-owner users; platform users are denied.
+**Auth:** `branch:read` at that branch. A branch-scoped member (or one whose role
+is limited to a branch) gets 403 for other branches; a business-wide member and
+the owner can read any branch in the business. Platform users are denied.
 **Headers:** `Authorization: Bearer <access-token>` and optional
 `x-client-type: web|desktop|mobile` (required when using the web access-token
 cookie). **Response:** `branch` contains `id`, `businessId`, `name`, `code`,
@@ -1168,7 +1029,7 @@ created inactive terminal IDs, names, and generated activation codes.
 
 ### `POST /api/v1/businesses/{businessId}/branches/{branchId}/terminals/activate`
 
-**Description:** Activates an inactive terminal using its emailed activation code. The authenticated business owner must belong to the matching business. Business ID and branch ID scope the code to one terminal; repeating activation for an active terminal returns its current details. **Auth:** business owner. **Errors:** 403 for non-owner or out-of-business access; 404 if the business, branch, terminal, or code combination does not match; 409 if the terminal cannot be activated. Activation is audited and the activation code is excluded from audit metadata.
+**Description:** Activates an inactive terminal using its emailed activation code. Requires `terminal:activate` at that branch (owners, admins, and branch managers of that branch by default). Business ID and branch ID scope the code to one terminal; the response carries a one-time `deviceKey` that binds the terminal to the activating machine (see "Round 2"); activating an already activated terminal is a 409. **Auth:** `terminal:activate` at the branch. **Errors:** 403 without that permission (including other branches or businesses); 404 if the business, branch, terminal, or code combination does not match; 409 `Terminal is already activated on another device` (active or maintenance) or `Terminal cannot be activated` (revoked). Activation is audited and the activation code is excluded from audit metadata.
 
 ```json
 {
@@ -1186,7 +1047,273 @@ created inactive terminal IDs, names, and generated activation codes.
   },
   "responseData": {
     "httpStatus": 200,
-    "body": { "id": "<terminal-id>", "name": "Counter One", "terminalCode": "POS-<activation-code>", "status": "active" }
+    "body": { "id": "<terminal-id>", "name": "Counter One", "terminalCode": "POS-<activation-code>", "status": "active", "deviceKey": "<43-char base64url, shown once>" }
   }
 }
 ```
+
+---
+
+# Round 1 endpoints
+
+> **Status: implemented (Round 1).** The shapes below were written first as the
+> planned contract and shipped unchanged; they are verified by e2e and database
+> specs (`test/**/platform-admin`, `terminals-audit`, `terminal-login`, `health`).
+> Paths include the global `/api/v1` prefix.
+> All errors use `{ statusCode, error, message, requestId }`. Timestamps are ISO-8601 UTC.
+> Lists use keyset pagination: `?limit` (1-100) and `?cursor` (opaque, from the previous
+> page's `nextCursor`); the response is `{ items, nextCursor }` and `nextCursor` is `null`
+> on the last page. A cursor is bound to the filters it was issued for.
+
+## Health (public, not throttled)
+
+| Route | Result |
+| --- | --- |
+| `GET /api/v1/health/live` | `200 { "status": "ok" }`. Process is up; checks no dependency. |
+| `GET /api/v1/health/ready` | `200 { "status": "ok", "checks": { "database": "up", "redis": "up" } }`. If any dependency fails: `503 { "status": "error", "checks": { "database": "up" \| "down", "redis": "up" \| "down" } }` (probe-shaped body, not the standard error body). |
+
+## Platform (Fortis staff; platform access token; `@RequiredPlatformPermission`)
+
+New platform permissions. Roles: `admin` has all of them; `manager` and `support` as shown.
+
+| Permission | admin | manager | support |
+| --- | --- | --- | --- |
+| `platform:dashboard:read` | yes | yes | yes |
+| `platform:business-request:read` | yes | yes | yes |
+| `platform:business-request:review` | yes | yes | no |
+| `platform:user:read` | yes | no | no |
+| `platform:user:update` | yes | no | no |
+| `platform:invitation:read` | yes | no | no |
+| `platform:invitation:revoke` | yes | no | no |
+
+### `GET /api/v1/platform/dashboard/summary`  (`platform:dashboard:read`)
+
+```json
+{
+  "businesses": { "total": 12, "active": 9, "inactive": 3 },
+  "businessRequests": { "pending": 4 },
+  "branches": { "total": 20 },
+  "terminals": { "total": 31, "active": 24, "inactive": 4, "maintenance": 2, "revoked": 1 },
+  "platformUsers": { "total": 6, "active": 5 }
+}
+```
+
+A business is `active` once its owner has registered (`business.is_active`).
+
+### `GET /api/v1/platform/business-requests`  (`platform:business-request:read`)
+
+Query: `status` (`pending` | `approved` | `rejected`, optional), `limit` (default 20), `cursor`. Newest first.
+
+```json
+{
+  "items": [{
+    "id": "uuid", "legalName": "Example Retail Pvt. Ltd.", "displayName": "Example Retail",
+    "primaryContactName": "A", "primaryContactEmail": "a@example.com", "primaryContactPhone": "+977...",
+    "address": { "country": "NP", "city": "Kathmandu", "postalCode": "44600", "addressLine1": "...", "addressLine2": null },
+    "status": "pending", "reviewedAt": null, "reviewNotes": null,
+    "provisionedBusinessId": null, "createdAt": "..."
+  }],
+  "nextCursor": null
+}
+```
+
+### `GET /api/v1/platform/business-requests/{requestId}`  (`platform:business-request:read`)
+
+Same item plus `reviewedBy` (platform user id or null) and
+`documents: { panCardFront, panCardBack, businessRegistrationCertificate }` (each a URL string). 404 if unknown.
+
+### `POST /api/v1/platform/business-requests/{requestId}/reject`  (`platform:business-request:review`)
+
+Body `{ "notes": "string, 1-1000 chars" }`. `200` with the detail shape above and `status: "rejected"`.
+`404` unknown request, `409` if the request is not `pending`. Audited in `platform_audit_logs`.
+
+**Approve** is the existing `POST /api/v1/platform/businesses/create?requested_business_id={requestId}`
+(`platform:business:provision`): it provisions the business and marks the request `approved` in one
+transaction. There is deliberately no separate approve route, so a request can never be "approved"
+without a business.
+
+### `GET /api/v1/platform/users`  (`platform:user:read`)
+
+Query: `status` (`active` | `disabled` | `suspended`), `role` (`admin` | `manager` | `support`), `limit`, `cursor`. Newest first.
+`items[]`: `{ id, email, name, role, status, isBootstrap, createdAt }`.
+
+### `PATCH /api/v1/platform/users/{platformUserId}`  (`platform:user:update`)
+
+Body: at least one of `{ "role": "admin" | "manager" | "support", "status": "active" | "disabled" }`.
+`200` with the updated item (shape above). Disabling ends all the user's sessions.
+`400` empty body or invalid values, `404` unknown id.
+`403` (generic) when: it is the caller's own account; the target is the bootstrap account; or the caller is
+not the bootstrap account and the target is an admin or the new role is `admin`.
+
+### `GET /api/v1/platform/users/invitations`  (`platform:invitation:read`)
+
+Query: `status` (`open` | `accepted` | `revoked` | `expired`, optional; default all), `limit`, `cursor`. Newest first.
+`items[]`: `{ id, email, inviteeName, role, status, expiresAt, createdAt, invitedByPlatformUserId }`.
+The token is never returned.
+Listing and revoking staff invitations are admin-only (`platform:invitation:*`); inviting stays `platform:user:invite`.
+
+### `POST /api/v1/platform/users/invitations/{invitationId}/revoke`  (`platform:invitation:revoke`)
+
+No body. `200 { "message": "Invitation revoked" }`. `404` unknown or not open (accepted, revoked or expired).
+
+## Business terminals, audit logs, profile (business user token; `@RequiredPermission`)
+
+These routes have only `:businessId`, so the permission check is business-wide: owners and business-wide
+roles pass; branch-limited members (branch managers) get 403. Use the branch-scoped routes for them.
+
+### `GET /api/v1/businesses/{businessId}/terminals`  (`terminal:read`)
+
+Query: `branchId` (uuid, optional), `status` (`active` | `inactive` | `maintenance` | `revoked`), `limit`, `cursor`. Newest first.
+
+```json
+{ "items": [{
+    "id": "uuid", "branchId": "uuid", "name": "Checkout 1",
+    "terminalCode": null, "status": "active",
+    "lastActiveAt": null, "revokedAt": null, "createdAt": "...", "updatedAt": "..."
+}], "nextCursor": null }
+```
+
+`terminalCode` is the activation code and is returned only while `status` is `inactive`; otherwise `null`.
+
+### `PATCH /api/v1/businesses/{businessId}/terminals/{terminalId}`  (`terminal:update`)
+
+Body: at least one of `{ "name": "1-100 chars", "status": "active" | "maintenance" }`. `200` with one terminal item.
+`404` unknown terminal; `409` when the terminal is `inactive` (activate it first) or `revoked`.
+
+### `POST /api/v1/businesses/{businessId}/terminals/{terminalId}/revoke`  (`terminal:revoke`)
+
+No body. `200` with the terminal item, `status: "revoked"`. Ends every session bound to the terminal. A revoked terminal
+can no longer sign in or refresh and cannot be re-activated. Revoking a revoked terminal is `200` (idempotent). `404` unknown.
+
+### `GET /api/v1/businesses/{businessId}/audit-logs`  (`audit:read`)
+
+Query: `eventType`, `userId` (uuid), `terminalId` (uuid), `from`, `to` (ISO with timezone), `limit`, `cursor`. Newest first.
+Source: the security/access trail (`access_logs`) of this business.
+
+```json
+{ "items": [{
+    "id": "uuid", "eventType": "TERMINAL_ACTIVATED", "userId": "uuid|null", "terminalId": "uuid|null",
+    "httpMethod": "POST", "endpointPath": "...", "responseStatus": 200, "requestId": "...",
+    "clientType": "web", "ipAddress": "...", "userAgent": "...", "metadata": {}, "createdAt": "..."
+}], "nextCursor": null }
+```
+
+### `PATCH /api/v1/authentication/me`  (`@SelfService`, business user token)
+
+Body `{ "name": "1-100 chars, trimmed" }`. `200 { "user": { "id", "email", "name" } }`. Email changes are not supported
+(they need verification). Audited as `USER_PROFILE_UPDATED`.
+
+## Terminal sign-in (Electron desktop / POS)
+
+### `POST /api/v1/authentication/terminal-login`  (public, strict throttle)
+
+Headers: `X-Client-Type`: `desktop` | `android_pos` | `web_terminal` | `mobile` (required; `web` is rejected).
+Body: `{ "email", "password", "terminalId": "uuid", "deviceKey": "43-char base64url", "remember"?: boolean }` (`deviceKey` required, see "Round 2").
+Success `200`: same body as `POST /authentication/login` (`accessToken`, `refreshToken` for native clients (cookie for
+`web_terminal`), `tokenType`, `expiresIn`, `user`, `memberships`, `effectivePermissions`) plus
+`terminal: { "id", "branchId", "businessId" }`. The access token carries `businessId`, `branchId` and `terminalId`.
+Every failure after the request is well-formed is one `401`: bad credentials, terminal unknown / not active / revoked, wrong or missing device key,
+no membership covering the terminal's branch. Refresh uses `POST /authentication/refresh` with `X-Terminal-Id`;
+it fails closed (401) once the terminal is revoked.
+
+---
+
+# Round 2: terminals are bound to one device
+
+> **Status: contract for the device-binding change.** A terminal is activated once and
+> bound to a secret `deviceKey` held only by the machine that activated it. Activating a
+> second time, or signing in with the terminal id alone, no longer works.
+> Replacing a machine means a manager resets the activation, then activates again.
+
+## `POST /api/v1/businesses/{businessId}/branches/{branchId}/terminals/activate`  (`terminal:activate` at the branch)
+
+Body `{ "terminalCode": "POS-..." }` (unchanged). Only an `inactive` terminal can be activated.
+
+`200`:
+
+```json
+{
+  "id": "uuid", "name": "Checkout 1", "terminalCode": "POS-...", "status": "active",
+  "deviceKey": "43-character base64url string"
+}
+```
+
+- `deviceKey` is returned **once**, in this response only. The server keeps only its SHA-256.
+  The desktop app must store it (OS keychain / encrypted store) and send it on every terminal sign-in.
+  It is never logged, audited, or returned by any list or read route.
+- `409 "Terminal is already activated on another device"` when the terminal is already `active` or
+  `maintenance`. There is no idempotent success any more.
+- `409 "Terminal cannot be activated"` when it is `revoked` (revocation stays final). `404` unknown code.
+- The first terminal of a new business is activated by `POST /authentication/register-owner`, whose `201`
+  response now also contains `initialDeviceKey` (same rules).
+
+## `POST /api/v1/businesses/{businessId}/terminals/{terminalId}/reset-activation`  (`terminal:update`, business-wide)
+
+No body. Moves an `active` or `maintenance` terminal back to `inactive`, clears its device binding
+(`deviceKey` no longer works) and revokes every session bound to the terminal. Audited as
+`TERMINAL_ACTIVATION_RESET`. `200` with the terminal item (as in the terminal list): `status: "inactive"`
+and `terminalCode` visible again so the new machine can activate it.
+
+- Resetting an `inactive` terminal is `200` and changes nothing (idempotent).
+- `409` for a `revoked` terminal. `404` unknown terminal. `403` without `terminal:update`.
+- Branch-limited members (branch managers) get 403 (business-wide check), as for the other terminal routes.
+
+## `POST /api/v1/authentication/terminal-login`  (public, strict throttle)
+
+Body gains a required field:
+`{ "email", "password", "terminalId": "uuid", "deviceKey": "43-char base64url", "remember"?: boolean }`.
+Everything else is unchanged. `400` when `deviceKey` is missing or malformed. One generic `401` (same body as
+before, no session created) for: bad credentials, unknown / not-active / revoked terminal, a terminal with no
+device binding, a wrong `deviceKey`, or a membership that does not cover the terminal's branch.
+The key is compared in constant time.
+
+`POST /api/v1/authentication/login` with `X-Terminal-Id` (non-web clients) is held to the same rule: it now also
+needs the header `X-Device-Key`. Refresh (`X-Terminal-Id`) needs no key: the session is already bound.
+
+## Migration note for existing data
+
+Terminals that were `active` before this change have no device binding, so terminal sign-in returns 401 for them.
+A manager resets each one once (`reset-activation`) and the machine activates it again to get its `deviceKey`.
+
+---
+
+# Round 3: platform `/me`
+
+## `GET /api/v1/platform/user/me`  (signed-in platform user, platform audience)
+
+The staff counterpart of `GET /authentication/me`. Business tokens are rejected (401), and platform tokens are
+still rejected by `/authentication/me`. No permission is required beyond being signed-in staff (`@SelfService`).
+Rate limit 60/min.
+
+Headers: `Authorization: Bearer <platform access token>`. `x-initial-load`: `true` | `false`, default `true`
+(same parsing as `/authentication/me`; any other value is `400`). `x-client-type` and `x-terminal-id` are not used.
+
+`200` with `x-initial-load: true` (or no header):
+
+```json
+{
+  "user": { "id": "uuid", "name": "Staff Name", "email": "staff@fortis.example" },
+  "role": "admin | manager | support",
+  "status": "active",
+  "isBootstrap": false,
+  "effectivePermissions": ["platform:business:read", "platform:dashboard:read"],
+  "session": {
+    "issuedAt": "2026-01-01T10:00:00.000Z",
+    "expiresAt": "2026-01-01T10:15:00.000Z",
+    "expiresInSeconds": 540
+  }
+}
+```
+
+With `x-initial-load: false` the body is identical **without `effectivePermissions`**, and no permission lookup runs.
+
+Rules:
+- The account row is re-read on every call. A disabled or deleted account gets `401` (so a stale access token stops
+  working here before it expires), for both header values.
+- `role` and `effectivePermissions` come from the account's current database role, not from the token. A bootstrap
+  account acts as `admin`. Permissions are the keys of that role in `PLATFORM_ROLE_PERMISSIONS`, sorted.
+  (Route guards still read the role from the token until it expires, at most 15 minutes.)
+- There is no role or permission version for platform users (roles are a fixed mapping in code), so no
+  `permissionsVersion` is returned. Clients compare `role` instead.
+- `session.issuedAt` / `expiresAt` / `expiresInSeconds` come from the access token (`null` when absent).
+- Errors: `400` invalid `x-initial-load`; `401` missing / invalid / business token or inactive account; `429`.

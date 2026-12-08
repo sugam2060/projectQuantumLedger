@@ -1,7 +1,7 @@
 import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
 
 import Redis from 'ioredis';
-import { REDIS_CLIENT } from './redis.config';
+import { REDIS_CLIENT } from './redis.constants';
 
 @Injectable()
 export class RedisService implements OnModuleDestroy {
@@ -12,6 +12,11 @@ export class RedisService implements OnModuleDestroy {
 
   async onModuleDestroy() {
     await this.redis.quit();
+  }
+
+  /** Round-trips to Redis; resolves true on PONG (readiness probe). */
+  async ping(): Promise<boolean> {
+    return (await this.redis.ping()) === 'PONG';
   }
 
   async set(key: string, value: string, ttl?: number): Promise<void> {
