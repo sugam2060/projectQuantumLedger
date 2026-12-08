@@ -34,6 +34,10 @@ class EnvironmentVariables {
   @Max(65535)
   PORT?: number;
 
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  SWAGGER_ENABLED?: string;
+
   @IsString()
   @IsNotEmpty()
   DATABASE_URL!: string;

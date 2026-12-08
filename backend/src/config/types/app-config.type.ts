@@ -14,4 +14,6 @@ export type AppConfig = {
   corsOrigins: string[];
   /** Express `trust proxy` setting from TRUST_PROXY. */
   trustProxy: TrustProxySetting;
+  /** Serve Swagger UI at `/docs` and the OpenAPI JSON at `/docs-json`. Default: on outside production. */
+  swaggerEnabled: boolean;
 };

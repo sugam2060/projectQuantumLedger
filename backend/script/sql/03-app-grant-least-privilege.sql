@@ -107,3 +107,26 @@ REVOKE EXECUTE ON FUNCTION app.role_permission_keys(uuid) FROM fortis_app;
 REVOKE INSERT, UPDATE, DELETE ON TABLE public.roles FROM fortis_app;
 REVOKE INSERT, DELETE ON TABLE public.role_permissions FROM fortis_app;
 REVOKE INSERT, UPDATE, DELETE ON TABLE public.member_permission_overrides FROM fortis_app;
+
+-- Role template versioning (needs the roles table, so it lives here, not in 02).
+-- roles.version counts edits of a role template. Any UPDATE raises it by one
+-- unless the statement already set a new value (the authorization seed does).
+CREATE OR REPLACE FUNCTION public.bump_role_template_version()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+  IF NEW.version = OLD.version THEN
+    NEW.version := OLD.version + 1;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.bump_role_template_version() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS roles_bump_template_version ON public.roles;
+CREATE TRIGGER roles_bump_template_version
+BEFORE UPDATE ON public.roles
+FOR EACH ROW
+EXECUTE FUNCTION public.bump_role_template_version();

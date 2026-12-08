@@ -29,5 +29,10 @@ export const appConfig = registerAs('app', (): AppConfig => {
     businessFrontendBaseUrl,
     corsOrigins: [...new Set(corsOrigins)],
     trustProxy: parseTrustProxy(readString('TRUST_PROXY')),
+    // Off in production unless SWAGGER_ENABLED=true; on elsewhere unless SWAGGER_ENABLED=false.
+    swaggerEnabled:
+      readString('SWAGGER_ENABLED') === undefined
+        ? nodeEnv !== 'production'
+        : readString('SWAGGER_ENABLED') === 'true',
   };
 });

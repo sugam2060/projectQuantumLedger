@@ -25,6 +25,7 @@ describe('config factories', () => {
       businessFrontendBaseUrl: undefined,
       corsOrigins: [],
       trustProxy: false,
+      swaggerEnabled: true,
     });
     expect(databaseConfig()).toEqual({
       url: 'postgres://u:p@localhost/db',
@@ -35,6 +36,15 @@ describe('config factories', () => {
         connectionTimeoutMs: 5000,
       },
     });
+  });
+
+  it('defaults swagger off in production and honours SWAGGER_ENABLED', () => {
+    process.env = { NODE_ENV: 'production' };
+    expect(appConfig().swaggerEnabled).toBe(false);
+    process.env = { NODE_ENV: 'production', SWAGGER_ENABLED: 'true' };
+    expect(appConfig().swaggerEnabled).toBe(true);
+    process.env = { NODE_ENV: 'development', SWAGGER_ENABLED: 'false' };
+    expect(appConfig().swaggerEnabled).toBe(false);
   });
 
   it('reads explicit values', () => {

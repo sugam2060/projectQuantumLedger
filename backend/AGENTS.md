@@ -164,6 +164,15 @@ Decompose large tasks; parallelize independent subtasks; sequence dependent ones
 `@nestjs/observe` handles production tracing, errors, metrics, logs and release comparison, and it integrates
 with the Observe MCP server. Link a project with `npx @nestjs/observe link`.
 
+## API docs (Swagger)
+
+`@nestjs/swagger` serves Swagger UI at `/docs` and the OpenAPI JSON at `/docs-json` (outside `/api/v1`). It is wired in
+`src/swagger.setup.ts` and called only from `main.ts`, so e2e tests and the route baseline are unaffected. On by default,
+except when `NODE_ENV=production`; override with `SWAGGER_ENABLED=true|false`. The Nest CLI plugin in `nest-cli.json`
+(`classValidatorShim`, `introspectComments`) derives DTO schemas from class-validator decorators and doc comments, so
+plain DTOs rarely need `@ApiProperty()`; add `@ApiTags`, `@ApiBearerAuth` or `@ApiOperation` only where the default is
+wrong. Mark public routes (`@Public()`) with `@ApiSecurity([])` when documenting them.
+
 ## Health
 
 `src/health/`: `GET /health/live` (process up, no dependencies) and `GET /health/ready` (Postgres `SELECT 1` + Redis `PING`, 2 s timeout each; `503` with the same body shape when one is down). Both are `@Public()` and `@SkipThrottle()`. Probe liveness on `/live` only; use `/ready` for traffic routing. The BullMQ queue is not part of readiness. Details: `src/health/README.md`.

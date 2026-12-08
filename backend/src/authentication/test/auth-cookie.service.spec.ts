@@ -10,6 +10,7 @@ const appConfig = (isProduction: boolean): AppConfig => ({
   nodeEnv: isProduction ? 'production' : 'development',
   isProduction,
   port: 3001,
+  swaggerEnabled: false,
   apiPrefix: '/api/v1',
   platformFrontendBaseUrl: undefined,
   businessFrontendBaseUrl: undefined,
