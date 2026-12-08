@@ -112,11 +112,13 @@ describe('tenant journey (real database)', () => {
       .expect(201);
     expect(registered.body).toMatchObject({ businessId, isOwner: true });
     const terminalId = registered.body.initialTerminalId as string;
+    expect(registered.body.initialDeviceKey).toMatch(/^[A-Za-z0-9_-]{43}$/);
 
     const login = await http
       .post(`${API}/authentication/login`)
       .set('x-client-type', 'desktop')
       .set('x-terminal-id', terminalId)
+      .set('x-device-key', registered.body.initialDeviceKey)
       .send({ email, password: 'Owner-Password-123' })
       .expect(200);
     const auth = { Authorization: `Bearer ${login.body.accessToken}` };
@@ -156,6 +158,7 @@ describe('tenant journey (real database)', () => {
       .expect(200)
       .expect((response) => {
         expect(response.body.status).toBe('active');
+        expect(response.body.deviceKey).toMatch(/^[A-Za-z0-9_-]{43}$/);
       });
   });
 
@@ -181,6 +184,7 @@ describe('tenant journey (real database)', () => {
       .post(`${API}/authentication/login`)
       .set('x-client-type', 'desktop')
       .set('x-terminal-id', registered.body.initialTerminalId)
+      .set('x-device-key', registered.body.initialDeviceKey)
       .send({ email: 'first@fortis.test', password: 'Owner-Password-123' })
       .expect(200);
 

@@ -19,6 +19,7 @@ import {
 } from './common/throttling/throttling.constants';
 import { appConfig, mailConfig, throttleConfig, validateEnv } from './config';
 import { DatabaseModule } from './database/database.module';
+import { HealthModule } from './health';
 import { QueueModule } from './jobs';
 import { PlatformModule } from './platform/platform.module';
 import { RedisModule } from './redis/redis.module';
@@ -38,6 +39,7 @@ import { RedisModule } from './redis/redis.module';
     AuthorizationModule,
     PlatformModule,
     BusinessesModule,
+    HealthModule,
   ],
   controllers: [AppController],
   providers: [

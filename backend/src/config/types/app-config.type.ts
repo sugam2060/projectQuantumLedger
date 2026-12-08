@@ -6,9 +6,11 @@ export type AppConfig = {
   isProduction: boolean;
   port: number;
   apiPrefix: string;
-  /** Public website origin used in emailed links. Optional: features that need it fail with 503. */
-  frontendBaseUrl: string | undefined;
-  /** Browser origins allowed by CORS (FRONTEND_BASE_URL plus CORS_ALLOWED_ORIGINS). */
+  /** Platform web client (Fortis staff) base URL for emailed links. Optional: flows that need it fail safe. */
+  platformFrontendBaseUrl: string | undefined;
+  /** Business web client (owners and staff) base URL for emailed links. Optional: flows that need it fail safe. */
+  businessFrontendBaseUrl: string | undefined;
+  /** Browser origins allowed by CORS (both frontend origins plus CORS_ALLOWED_ORIGINS). */
   corsOrigins: string[];
   /** Express `trust proxy` setting from TRUST_PROXY. */
   trustProxy: TrustProxySetting;

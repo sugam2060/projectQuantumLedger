@@ -14,6 +14,7 @@ import { AuditLogsService, type AuditRequestContext } from '../audit-logs';
 import type { AuthenticatedUser } from '../common/types';
 import {
   generateOpaqueToken,
+  hashesEqual,
   hashOpaqueToken,
   isOpaqueTokenShape,
 } from '../common/utils/opaque-token.util';
@@ -24,6 +25,8 @@ import {
   type AuthTransaction,
 } from './authentication.repository';
 import type { ClientLoginDto, ClientType } from './dto/client-login.dto';
+import type { TerminalLoginDto } from './dto/terminal-login.dto';
+import type { UpdateProfileDto } from './dto/update-profile.dto';
 import type { OwnerRegistrationDto } from './dto/owner-registration.dto';
 import type { ChangePasswordDto } from './dto/password.dto';
 import { PasswordsRepository } from './passwords.repository';
@@ -66,6 +69,60 @@ export class AuthenticationService {
     dto: ClientLoginDto,
     meta: AuthMetadata,
   ): Promise<UserAuthResult> {
+    return (await this.signIn(dto, meta)).result;
+  }
+
+  /**
+   * Terminal-scoped sign-in (desktop / POS): staff credentials plus an activated
+   * terminal. The session and the access token are bound to that terminal and
+   * its branch. Every failure is the same 401 family as `login`; a revoked,
+   * unknown or not-yet-activated terminal never gets a session.
+   */
+  async terminalLogin(
+    dto: TerminalLoginDto,
+    meta: AuthMetadata,
+  ): Promise<UserAuthResult & { terminal: ActiveTerminal }> {
+    const { result, terminal } = await this.signIn(dto, {
+      ...meta,
+      terminalId: dto.terminalId,
+      deviceKey: dto.deviceKey,
+    });
+    if (!terminal) {
+      // signIn binds the terminal whenever one was requested; fail closed anyway.
+      await this.sessions.revoke(hashOpaqueToken(result.refreshToken));
+      throw new UnauthorizedException('Terminal is not active');
+    }
+    return { ...result, terminal };
+  }
+
+  /** Renames the signed-in user. Audited in the same transaction. */
+  async updateProfile(
+    user: AuthenticatedUser,
+    dto: UpdateProfileDto,
+    audit: AuditRequestContext = {},
+  ): Promise<{ user: { id: string; email: string; name: string } }> {
+    if (!user.userId || user.isPlatform === true) {
+      throw new UnauthorizedException('A user access token is required');
+    }
+    const userId = user.userId;
+    return this.repository.inUserTransaction(userId, async (tx) => {
+      const updated = await this.repository.updateName(tx, userId, dto.name);
+      if (!updated) throw new UnauthorizedException('Account is not active');
+      await this.auditLogs.insertUserEvent(tx, {
+        ...audit,
+        userId,
+        businessId: user.businessId,
+        eventType: 'USER_PROFILE_UPDATED',
+        responseStatus: 200,
+      });
+      return { user: updated };
+    });
+  }
+
+  private async signIn(
+    dto: ClientLoginDto,
+    meta: AuthMetadata,
+  ): Promise<{ result: UserAuthResult; terminal: ActiveTerminal | null }> {
     const email = dto.email.trim().toLowerCase();
     const credential = await this.repository.findCredentialByEmail(email);
     if (!credential) {
@@ -96,7 +153,9 @@ export class AuthenticationService {
       name: credential.name,
       status: credential.status,
     };
-    const binding = await this.bindMembership(account.id, meta.terminalId);
+    const binding = await this.bindMembership(account.id, meta.terminalId, {
+      deviceKey: meta.deviceKey,
+    });
     if (!binding.ok) {
       await this.auditFailure(account.id, undefined, meta, 'USER_LOGIN_FAILED');
       throw new UnauthorizedException(binding.reason);
@@ -119,7 +178,7 @@ export class AuthenticationService {
         responseStatus: 200,
       },
     );
-    return result;
+    return { result, terminal: binding.terminal };
   }
 
   /**
@@ -413,7 +472,14 @@ export class AuthenticationService {
             'Terminal activation details are invalid or the terminal is already active',
           );
         }
-        await this.repository.activateTerminal(tx, initialTerminal.terminalId);
+        // The first terminal is bound to the registering machine: the key is
+        // returned once in this response, only its hash is stored.
+        const initialDeviceKey = generateOpaqueToken();
+        await this.repository.activateTerminal(
+          tx,
+          initialTerminal.terminalId,
+          hashOpaqueToken(initialDeviceKey),
+        );
         await this.repository.consumeRedemption(tx, {
           redemptionId: redemption.id,
           userId,
@@ -436,6 +502,7 @@ export class AuthenticationService {
           branchId: null,
           initialTerminalId: initialTerminal.terminalId,
           initialBranchId: initialTerminal.branchId,
+          initialDeviceKey,
         };
       });
     } catch (error) {
@@ -489,6 +556,8 @@ export class AuthenticationService {
   private async bindMembership(
     userId: string,
     terminalId: string | undefined,
+    /** Omitted for refresh: the session is already bound to the device. */
+    device?: { deviceKey: string | undefined },
   ): Promise<
     | {
         ok: true;
@@ -505,6 +574,14 @@ export class AuthenticationService {
     if (terminalId && !terminal) {
       return { ok: false, reason: 'Terminal is not active' };
     }
+    if (
+      terminalId &&
+      device &&
+      !(await this.deviceKeyMatches(terminalId, device.deviceKey))
+    ) {
+      // Same reason as an inactive terminal: nothing tells the caller which check failed.
+      return { ok: false, reason: 'Terminal is not active' };
+    }
     const membership = memberships.find((candidate) =>
       terminal
         ? candidate.businessId === terminal.businessId &&
@@ -517,6 +594,18 @@ export class AuthenticationService {
       return { ok: false, reason: 'No active business membership' };
     }
     return { ok: true, membership, memberships, terminal };
+  }
+
+  /** Constant-time check of a presented device key against the terminal's stored hash. */
+  private async deviceKeyMatches(
+    terminalId: string,
+    deviceKey: string | undefined,
+  ): Promise<boolean> {
+    const stored = await this.repository.findTerminalDeviceHash(terminalId);
+    // Hash even when nothing usable was sent so the work done does not differ.
+    const presented = hashOpaqueToken(deviceKey ?? '');
+    if (!stored || !deviceKey) return false;
+    return hashesEqual(stored, presented);
   }
 
   private async startSession(

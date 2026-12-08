@@ -114,6 +114,7 @@ describe('Businesses endpoints (e2e)', () => {
       name: 'Front Counter',
       terminalCode: 'POS-A1B2C3D4E5F60718',
       status: 'active',
+      deviceKey: 'k'.repeat(43),
     });
     businessService.updateBusinessProfile.mockResolvedValue({
       businessId,
@@ -215,7 +216,10 @@ describe('Businesses endpoints (e2e)', () => {
       .post(`/businesses/${businessId}/branches/${branchId}/terminals/activate`)
       .send({ terminalCode: 'pos-a1b2c3d4e5f60718' })
       .expect(200)
-      .expect(({ body }) => expect(body.status).toBe('active'));
+      .expect(({ body }) => {
+        expect(body.status).toBe('active');
+        expect(body.deviceKey).toHaveLength(43);
+      });
     expect(permissions.hasAll).toHaveBeenLastCalledWith(
       userId,
       businessId,

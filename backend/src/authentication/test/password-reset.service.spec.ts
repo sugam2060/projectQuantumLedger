@@ -5,10 +5,17 @@ import type { AppConfig, AuthConfig } from '../../config';
 import { PasswordResetService } from '../password-reset.service';
 
 const auth = { passwordResetTtlMinutes: 30 } as AuthConfig;
-const app = (frontendBaseUrl: string | undefined) =>
-  ({ frontendBaseUrl }) as AppConfig;
+const BUSINESS_URL = 'https://app.fortis.test/';
+const PLATFORM_URL = 'https://platform.fortis.test/';
+const app = (
+  businessFrontendBaseUrl: string | undefined,
+  platformFrontendBaseUrl: string | undefined = PLATFORM_URL,
+) => ({ businessFrontendBaseUrl, platformFrontendBaseUrl }) as AppConfig;
 
-function setup(frontend: string | undefined = 'https://app.fortis.test/') {
+function setup(
+  frontend: string | undefined = BUSINESS_URL,
+  platformFrontend: string | undefined = PLATFORM_URL,
+) {
   const repository = {
     createResetToken: jest.fn().mockResolvedValue({
       id: 'user-1',
@@ -29,7 +36,7 @@ function setup(frontend: string | undefined = 'https://app.fortis.test/') {
     email as never,
     audit as never,
     auth,
-    app(frontend),
+    app(frontend, platformFrontend),
   );
   return { service, repository, email, audit };
 }
@@ -79,8 +86,42 @@ describe('PasswordResetService', () => {
     ).resolves.toBeUndefined();
   });
 
-  it('does not email without a configured website origin', async () => {
-    const { service, email } = setup('');
+  it('links a business account to the business client and staff to the platform client', async () => {
+    const { service, email } = setup();
+    await service.requestReset('user', 'owner@fortis.test');
+    await service.requestReset('platform', 'staff@fortis.test');
+    const [user, staff] = email.send.mock.calls.map(
+      (call) =>
+        new URL(
+          String(
+            (call[0] as { context: { resetUrl: string } }).context.resetUrl,
+          ),
+        ),
+    );
+    expect(user?.origin + user?.pathname).toBe(
+      'https://app.fortis.test/reset-password',
+    );
+    expect(staff?.origin + staff?.pathname).toBe(
+      'https://platform.fortis.test/reset-password',
+    );
+  });
+
+  it.each([
+    ['user', 'BUSINESS_FRONTEND_BASE_URL', ['', PLATFORM_URL]],
+    ['platform', 'PLATFORM_FRONTEND_BASE_URL', [BUSINESS_URL, '']],
+  ] as const)(
+    'does not email a %s without %s and names it in the log',
+    async (actor, variable, [business, platform]) => {
+      const { service, email } = setup(business, platform);
+      const log = jest.spyOn(Logger.prototype, 'error');
+      await service.requestReset(actor, 'x@fortis.test');
+      expect(email.send).not.toHaveBeenCalled();
+      expect(log).toHaveBeenCalledWith(expect.stringContaining(variable));
+    },
+  );
+
+  it('does not fall back to the other client when only one URL is set', async () => {
+    const { service, email } = setup('', PLATFORM_URL);
     await service.requestReset('user', 'owner@fortis.test');
     expect(email.send).not.toHaveBeenCalled();
   });

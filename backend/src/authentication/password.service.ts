@@ -15,7 +15,7 @@ const ARGON2_OPTIONS = {
 const DUMMY_HASH =
   '$argon2id$v=19$m=19456,t=2,p=1$ZHVtbXlzYWx0ZHVtbXlzYWx0$1Cd8U6dSt6w5qz9EMRvHn4dL9mFsU6wZJw8kM2rG2Ec';
 
-export const PASSWORD_MIN_LENGTH = 10;
+export const PASSWORD_MIN_LENGTH = 6;
 export const PASSWORD_MAX_LENGTH = 128;
 
 export type PasswordCheck = {

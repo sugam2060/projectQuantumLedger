@@ -15,8 +15,12 @@ describe('PlatformUsersService', () => {
     setIfAbsent: jest.fn().mockResolvedValue(true),
     compareAndDelete: jest.fn().mockResolvedValue(true),
   };
-  const config: { frontendBaseUrl: string | undefined } = {
-    frontendBaseUrl: 'https://frontend.example/',
+  const config: {
+    platformFrontendBaseUrl: string | undefined;
+    businessFrontendBaseUrl: string | undefined;
+  } = {
+    platformFrontendBaseUrl: 'https://platform.example/',
+    businessFrontendBaseUrl: 'https://business.example/',
   };
   const emailProducer = { send: jest.fn().mockResolvedValue(undefined) };
   const passwords = { hash: jest.fn().mockResolvedValue('argon-hash') };
@@ -28,7 +32,8 @@ describe('PlatformUsersService', () => {
     redis.setIfAbsent.mockResolvedValue(true);
     redis.set.mockResolvedValue(undefined);
     redis.compareAndDelete.mockResolvedValue(true);
-    config.frontendBaseUrl = 'https://frontend.example/';
+    config.platformFrontendBaseUrl = 'https://platform.example/';
+    config.businessFrontendBaseUrl = 'https://business.example/';
     database.transactionWithSession.mockImplementation(
       async (_session: unknown, callback: (transaction: unknown) => unknown) =>
         callback({
@@ -100,7 +105,7 @@ describe('PlatformUsersService', () => {
     // stored value itself, which would let a database reader accept invites).
     const url = new URL(job.context.invitationUrl);
     expect(url.origin + url.pathname).toBe(
-      'https://frontend.example/platform/accept-invite',
+      'https://platform.example/accept-invitation',
     );
     const token = url.searchParams.get('token') ?? '';
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -117,6 +122,19 @@ describe('PlatformUsersService', () => {
       expect.stringContaining('requestHash'),
       7 * 24 * 60 * 60,
     );
+  });
+
+  it('does not invite without PLATFORM_FRONTEND_BASE_URL (the business URL is never used)', async () => {
+    config.platformFrontendBaseUrl = undefined;
+    await expect(
+      service.invitePlatformUser(
+        { name: 'Jane', email: 'jane@example.com' },
+        'key-1',
+        'platform-user-id',
+        'Admin',
+      ),
+    ).rejects.toThrow('The frontend base URL is not configured');
+    expect(emailProducer.send).not.toHaveBeenCalled();
   });
 
   it('replays the original response for the same idempotency key and payload', async () => {

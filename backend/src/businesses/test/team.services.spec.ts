@@ -160,7 +160,10 @@ describe('InvitationsService', () => {
   const service = new InvitationsService(
     repository as never,
     email as never,
-    { frontendBaseUrl: 'https://app.fortis.test/' } as never,
+    {
+      businessFrontendBaseUrl: 'https://app.fortis.test/',
+      platformFrontendBaseUrl: 'https://platform.fortis.test/',
+    } as never,
   );
   beforeEach(() => jest.clearAllMocks());
 
@@ -177,6 +180,9 @@ describe('InvitationsService', () => {
     ]);
     expect(email.send).toHaveBeenCalledTimes(1);
     const url = new URL(email.send.mock.calls[0][0].context.invitationUrl);
+    expect(url.origin + url.pathname).toBe(
+      'https://app.fortis.test/invitations/accept',
+    );
     const token = url.searchParams.get('token') ?? '';
     const stored = repository.create.mock.calls[0][3].invitations[0];
     expect(stored).toEqual({

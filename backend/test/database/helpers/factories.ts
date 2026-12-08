@@ -1,3 +1,4 @@
+import { hashOpaqueToken } from '../../../src/common/utils/opaque-token.util';
 import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { owner } from './test-db';
@@ -64,15 +65,28 @@ export async function createBranch(businessId: string): Promise<string> {
   );
 }
 
+/** Device key that every active terminal made by `createTerminal` is bound to. */
+export const TEST_DEVICE_KEY = 'D'.repeat(43);
+
 export async function createTerminal(
   businessId: string,
   branchId: string,
   status: 'active' | 'inactive' | 'maintenance' = 'active',
 ): Promise<string> {
+  // Activated terminals are bound to TEST_DEVICE_KEY, like a real activation.
+  const bound = status !== 'inactive';
   return insert(
-    `INSERT INTO terminals (business_id, branch_id, name, terminal_code, status)
-     VALUES ($1, $2, 'POS', $3, $4) RETURNING id`,
-    [businessId, branchId, `POS-${unique().toUpperCase()}`, status],
+    `INSERT INTO terminals
+       (business_id, branch_id, name, terminal_code, status, device_key_hash, activated_at)
+     VALUES ($1, $2, 'POS', $3, $4, $5, CASE WHEN $5::text IS NULL THEN NULL ELSE now() END)
+     RETURNING id`,
+    [
+      businessId,
+      branchId,
+      `POS-${unique().toUpperCase()}`,
+      status,
+      bound ? hashOpaqueToken(TEST_DEVICE_KEY) : null,
+    ],
   );
 }
 

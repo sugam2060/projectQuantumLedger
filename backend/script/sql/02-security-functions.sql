@@ -466,6 +466,141 @@ BEGIN
 END;
 $$;
 
+-- Revokes a terminal: status revoked, every session bound to it ended. Needs
+-- terminal:revoke at the terminal's branch. Revoking a revoked terminal is ok.
+-- Outcomes: ok | not_found | forbidden.
+CREATE OR REPLACE FUNCTION app.revoke_terminal(
+  p_business_id uuid,
+  p_terminal_id uuid
+)
+RETURNS text
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_branch_id uuid;
+BEGIN
+  SELECT t.branch_id INTO v_branch_id
+    FROM public.terminals t
+   WHERE t.id = p_terminal_id AND t.business_id = p_business_id
+   FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN 'not_found';
+  END IF;
+  IF NOT app.has_permission(p_business_id, v_branch_id, 'terminal:revoke') THEN
+    RETURN 'forbidden';
+  END IF;
+
+  UPDATE public.terminals t
+     SET status = 'revoked', revoked_at = pg_catalog.now(), updated_at = pg_catalog.now(),
+         device_key_hash = NULL
+   WHERE t.id = p_terminal_id AND t.status <> 'revoked';
+
+  UPDATE public.sessions s SET revoked_at = pg_catalog.now()
+   WHERE s.terminal_id = p_terminal_id AND s.revoked_at IS NULL;
+  RETURN 'ok';
+END;
+$$;
+
+-- Resets a terminal's activation so another machine can activate it: status
+-- inactive, device binding cleared, every session bound to it ended. Needs
+-- terminal:update at the terminal's branch. A terminal that is already inactive
+-- is left alone (ok); a revoked one is final (conflict).
+-- Outcomes: ok | not_found | forbidden | conflict.
+CREATE OR REPLACE FUNCTION app.reset_terminal_activation(
+  p_business_id uuid,
+  p_terminal_id uuid
+)
+RETURNS text
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_branch_id uuid;
+  v_status text;
+BEGIN
+  SELECT t.branch_id, t.status INTO v_branch_id, v_status
+    FROM public.terminals t
+   WHERE t.id = p_terminal_id AND t.business_id = p_business_id
+   FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN 'not_found';
+  END IF;
+  IF NOT app.has_permission(p_business_id, v_branch_id, 'terminal:update') THEN
+    RETURN 'forbidden';
+  END IF;
+  IF v_status = 'revoked' THEN
+    RETURN 'conflict';
+  END IF;
+  IF v_status = 'inactive' THEN
+    RETURN 'ok';
+  END IF;
+
+  UPDATE public.terminals t
+     SET status = 'inactive', device_key_hash = NULL, activated_at = NULL,
+         updated_at = pg_catalog.now()
+   WHERE t.id = p_terminal_id;
+
+  UPDATE public.sessions s SET revoked_at = pg_catalog.now()
+   WHERE s.terminal_id = p_terminal_id AND s.revoked_at IS NULL;
+  RETURN 'ok';
+END;
+$$;
+
+-- Changes a Fortis staff account's role and/or status (active | disabled).
+-- Needs a platform admin. Never yourself, never the bootstrap account; only the
+-- bootstrap account may touch admins or grant the admin role. Disabling or a
+-- role change ends the target's sessions.
+-- Outcomes: ok | not_found | forbidden | invalid.
+CREATE OR REPLACE FUNCTION app.update_platform_user(
+  p_platform_user_id uuid,
+  p_role text,
+  p_status text
+)
+RETURNS text
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_target record;
+BEGIN
+  IF NOT app.is_platform_admin() THEN
+    RETURN 'forbidden';
+  END IF;
+  IF (p_role IS NULL AND p_status IS NULL)
+     OR (p_role IS NOT NULL AND p_role NOT IN ('admin', 'manager', 'support'))
+     OR (p_status IS NOT NULL AND p_status NOT IN ('active', 'disabled')) THEN
+    RETURN 'invalid';
+  END IF;
+
+  SELECT * INTO v_target FROM public.platform_users p
+   WHERE p.id = p_platform_user_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN 'not_found';
+  END IF;
+  IF v_target.id = app.current_platform_user_id() OR v_target.is_bootstrap THEN
+    RETURN 'forbidden';
+  END IF;
+  IF NOT app.is_bootstrap_platform_user()
+     AND (v_target.role = 'admin' OR p_role = 'admin') THEN
+    RETURN 'forbidden';
+  END IF;
+
+  UPDATE public.platform_users p
+     SET role = COALESCE(p_role, p.role),
+         status = COALESCE(p_status, p.status),
+         updated_at = pg_catalog.now()
+   WHERE p.id = p_platform_user_id;
+
+  IF (p_role IS NOT NULL AND p_role <> v_target.role)
+     OR (p_status IS NOT NULL AND p_status <> 'active') THEN
+    UPDATE public.sessions s SET revoked_at = pg_catalog.now()
+     WHERE s.platform_user_id = p_platform_user_id AND s.revoked_at IS NULL;
+  END IF;
+  RETURN 'ok';
+END;
+$$;
+
 -- Changes a member's role and/or branch. Outcomes: ok | not_found | forbidden |
 -- invalid. Moving someone to another branch signs them out everywhere.
 CREATE OR REPLACE FUNCTION app.update_member(
@@ -1225,6 +1360,24 @@ BEGIN
      WHERE t.id = p_terminal_id
        AND t.status = 'active'
        AND br.is_active;
+END;
+$$;
+
+-- Pre-auth: the device-key hash of an active terminal (NULL when it has none),
+-- for the constant-time comparison in the API. A SHA-256 of a 256-bit random key
+-- reveals nothing usable. No row for terminals that are not active.
+CREATE OR REPLACE FUNCTION app.auth_terminal_device_hash(p_terminal_id uuid)
+RETURNS text
+LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_hash text;
+BEGIN
+  SELECT t.device_key_hash INTO v_hash
+    FROM public.terminals t
+   WHERE t.id = p_terminal_id AND t.status = 'active';
+  RETURN v_hash;
 END;
 $$;
 

@@ -1,6 +1,7 @@
 import { jest as jestGlobal } from '@jest/globals';
 const jest = jestGlobal as unknown as typeof globalThis.jest;
 import { UnauthorizedException } from '@nestjs/common';
+import { hashOpaqueToken } from '../../common/utils/opaque-token.util';
 import type { AuthConfig } from '../../config';
 import { AuthenticationService } from '../authentication.service';
 import { ClientType } from '../dto/client-login.dto';
@@ -11,6 +12,7 @@ const BUSINESS = '00000000-0000-4000-8000-000000000002';
 const BRANCH = '00000000-0000-4000-8000-000000000003';
 const TERMINAL = '00000000-0000-4000-8000-000000000004';
 const TOKEN = 'a'.repeat(43);
+const DEVICE_KEY = 'd'.repeat(43);
 
 const config: AuthConfig = {
   jwtSecret: 'x'.repeat(32),
@@ -27,6 +29,7 @@ const config: AuthConfig = {
 const meta = (overrides: Partial<AuthMetadata> = {}): AuthMetadata => ({
   clientType: ClientType.DESKTOP,
   terminalId: TERMINAL,
+  deviceKey: DEVICE_KEY,
   audit: {},
   ...overrides,
 });
@@ -62,6 +65,9 @@ function setup() {
       businessId: BUSINESS,
       branchId: BRANCH,
     }),
+    findTerminalDeviceHash: jest
+      .fn()
+      .mockResolvedValue(hashOpaqueToken(DEVICE_KEY)),
     updatePasswordHash: jest.fn().mockResolvedValue(undefined),
   };
   const sessions = {
@@ -112,6 +118,23 @@ function setup() {
 }
 
 describe('AuthenticationService.login', () => {
+  it.each([
+    ['a wrong device key', { deviceKey: 'x'.repeat(43) }],
+    ['no device key', { deviceKey: undefined }],
+  ])(
+    'refuses a terminal sign-in with %s and creates no session',
+    async (_n, over) => {
+      const { service, sessions } = setup();
+      await expect(
+        service.login(
+          { email: 'o@fortis.test', password: 'pw', remember: false },
+          meta(over),
+        ),
+      ).rejects.toThrow(new UnauthorizedException('Terminal is not active'));
+      expect(sessions.create).not.toHaveBeenCalled();
+    },
+  );
+
   it('signs in, binds the terminal branch and stores only the token hash', async () => {
     const { service, sessions, tokens } = setup();
     const result = await service.login(

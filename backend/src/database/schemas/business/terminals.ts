@@ -23,8 +23,16 @@ export const terminals = pgTable(
       .references(() => branches.id),
     name: text('name').notNull(), // e.g., 'Checkout Counter 1'
     terminalCode: text('terminal_code').notNull(), // e.g., 'REG-01'
-    status: text('status').notNull().default('inactive'), // 'active', 'inactive', 'maintenance'
+    // 'inactive' (not yet activated), 'active', 'maintenance', 'revoked' (final: cannot sign in or be re-activated)
+    status: text('status').notNull().default('inactive'),
     lastActiveAt: timestamp('last_active_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    /**
+     * SHA-256 of the device key handed out once at activation. NULL while inactive
+     * and on terminals activated before device binding (they must be reset once).
+     */
+    deviceKeyHash: text('device_key_hash'),
+    activatedAt: timestamp('activated_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -43,7 +51,15 @@ export const terminals = pgTable(
     check('terminals_name_chk', sql`btrim(name) <> ''`),
     check(
       'terminals_status_chk',
-      sql`status IN ('active', 'inactive', 'maintenance')`,
+      sql`status IN ('active', 'inactive', 'maintenance', 'revoked')`,
+    ),
+    check(
+      'terminals_device_binding_chk',
+      sql`status <> 'inactive' OR (device_key_hash IS NULL AND activated_at IS NULL)`,
+    ),
+    check(
+      'terminals_revoked_at_chk',
+      sql`(status = 'revoked') = (revoked_at IS NOT NULL)`,
     ),
 
     // RLS Policy: Users view branch-specific terminals matching their business session, or platform admins view all
@@ -73,6 +89,22 @@ export const terminals = pgTable(
       `,
       withCheck: sql`
         app.is_platform_user()
+      `,
+    }),
+
+    // Members with terminal:update may rename a terminal and move it between
+    // active and maintenance. Activation (inactive -> active) and revocation have
+    // their own paths, so this policy neither starts from nor ends in those states.
+    pgPolicy('terminals_update_by_permission', {
+      for: 'update',
+      to: 'fortis_app',
+      using: sql`
+        app.has_permission(business_id, branch_id, 'terminal:update')
+        AND status IN ('active', 'maintenance')
+      `,
+      withCheck: sql`
+        app.has_permission(business_id, branch_id, 'terminal:update')
+        AND status IN ('active', 'maintenance')
       `,
     }),
 

@@ -5,6 +5,8 @@ import type { ClientType } from '../dto/client-login.dto';
 export type AuthMetadata = {
   clientType: ClientType;
   terminalId?: string;
+  /** Proof of the terminal's device. Only compared, never logged or audited. */
+  deviceKey?: string;
   userAgent?: string;
   ip?: string;
   audit: AuditRequestContext;

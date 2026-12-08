@@ -84,6 +84,13 @@ REVOKE SELECT ON TABLE public.platform_users FROM fortis_app;
 GRANT SELECT (id, email_normalized, name, status, is_bootstrap, role, created_at, updated_at)
   ON TABLE public.platform_users TO fortis_app;
 
+-- The device-key hash binds a terminal to its machine. Only app.auth_terminal_device_hash
+-- (sign-in) reads it; the runtime role can set it at activation but never read it back.
+REVOKE SELECT ON TABLE public.terminals FROM fortis_app;
+GRANT SELECT (id, business_id, branch_id, name, terminal_code, status,
+              last_active_at, revoked_at, activated_at, created_at, updated_at)
+  ON TABLE public.terminals TO fortis_app;
+
 -- The permission catalogue is seeded by migrations and read-only at runtime.
 REVOKE INSERT, UPDATE, DELETE ON TABLE public.permissions FROM fortis_app;
 -- Role grants are added or removed, never rewritten in place.

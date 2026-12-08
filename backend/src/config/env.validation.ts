@@ -114,15 +114,25 @@ class EnvironmentVariables {
   @Max(1440)
   PASSWORD_RESET_TTL_MINUTES?: number;
 
+  /** Platform web client (Fortis staff): staff invitation and staff password reset links. */
   @IsOptional()
   @IsUrl({
     protocols: ['http', 'https'],
     require_tld: false,
     require_protocol: true,
   })
-  FRONTEND_BASE_URL?: string;
+  PLATFORM_FRONTEND_BASE_URL?: string;
 
-  /** Extra browser origins allowed by CORS, comma separated (FRONTEND_BASE_URL is always allowed). */
+  /** Business web client: owner, member invitation and business password reset links. */
+  @IsOptional()
+  @IsUrl({
+    protocols: ['http', 'https'],
+    require_tld: false,
+    require_protocol: true,
+  })
+  BUSINESS_FRONTEND_BASE_URL?: string;
+
+  /** Extra browser origins allowed by CORS, comma separated (both frontend URLs are always allowed). */
   @IsOptional()
   @IsString()
   CORS_ALLOWED_ORIGINS?: string;

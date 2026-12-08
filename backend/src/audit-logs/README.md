@@ -7,6 +7,10 @@ Append-only security and access history.
 | `access_logs`         | `AuditLogsService.insertUserEvent` / `logUserEvent`         | business user (login, refresh, owner registration, terminal activation, business update, role changes) |
 | `platform_audit_logs` | `AuditLogsService.insertPlatformEvent` / `logPlatformEvent` | platform user (login, refresh, provisioning, branch creation)                                          |
 
+## Read route
+
+`GET /businesses/:businessId/audit-logs` (`audit:read`, business-wide), served by `audit-logs.controller.ts`. It reads `access_logs` for that business, newest first, with `eventType`, `userId`, `terminalId`, `from`, `to`, `limit` and `cursor` filters (keyset on `created_at, id`; index `access_logs_business_created_idx`). RLS applies as the caller. `audit_logs` (POS data mutations) is not written by anything yet and is not exposed.
+
 ## Rules
 
 - `insert*` takes the caller's transaction, so the audit row commits or rolls back with the change it records.
@@ -21,4 +25,4 @@ Other modules import `AuditLogsModule` / `AuditLogsService` from the `../audit-l
 
 ## Tests
 
-`test/audit-logs.service.spec.ts`.
+`test/audit-logs.service.spec.ts`, `test/audit-logs-list.service.spec.ts`; full stack in `../../test/businesses/terminals-audit.db-spec.ts`.

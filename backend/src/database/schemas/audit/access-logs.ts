@@ -40,6 +40,12 @@ export const accessLogs = pgTable(
     // Performance indices for searching logs by user or business
     index('access_logs_business_idx').on(table.businessId),
     index('access_logs_user_idx').on(table.userId),
+    // Keyset pagination of the business audit-log list (newest first).
+    index('access_logs_business_created_idx').on(
+      table.businessId,
+      table.createdAt.desc(),
+      table.id.desc(),
+    ),
 
     // RLS Policy: Users view access logs for their business; platform admins view all
     pgPolicy('access_logs_select', {

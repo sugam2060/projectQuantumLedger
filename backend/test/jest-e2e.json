@@ -1,9 +1,5 @@
 {
-  "moduleFileExtensions": [
-    "js",
-    "json",
-    "ts"
-  ],
+  "moduleFileExtensions": ["js", "json", "ts"],
   "rootDir": "..",
   "testEnvironment": "node",
   "testRegex": ".e2e-spec.ts$",
@@ -16,22 +12,15 @@
       }
     ]
   },
-  "collectCoverageFrom": [
-    "src/**/*.(t|j)s",
-    "!src/**/*.d.ts"
-  ],
+  "collectCoverageFrom": ["src/**/*.(t|j)s", "!src/**/*.d.ts"],
   "coverageDirectory": "../coverage",
   "transformIgnorePatterns": [
     "/node_modules/(?!(@nestjs|axios|@angular|rxjs)/)"
   ],
-  "extensionsToTreatAsEsm": [
-    ".ts"
-  ],
+  "extensionsToTreatAsEsm": [".ts"],
   "moduleNameMapper": {
     "^src/(.*)$": "<rootDir>/src/$1",
     "^(\\.{1,2}/.*)\\.js$": "$1"
   },
-  "setupFiles": [
-    "<rootDir>/test/setup/e2e-env.ts"
-  ]
+  "setupFiles": ["<rootDir>/test/setup/e2e-env.ts"]
 }

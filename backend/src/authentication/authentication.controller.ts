@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Patch,
   Post,
   Req,
   Res,
@@ -28,6 +29,9 @@ import { AuthenticationLoginHeadersDto } from './dto/authentication-login-header
 import { AuthenticationLogoutHeadersDto } from './dto/authentication-logout-headers.dto';
 import { AuthenticationMeHeadersDto } from './dto/authentication-me-headers.dto';
 import { ClientLoginDto, isBrowserClient } from './dto/client-login.dto';
+import { TerminalLoginDto } from './dto/terminal-login.dto';
+import { TerminalLoginHeadersDto } from './dto/terminal-login-headers.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 import { OwnerRegistrationDto } from './dto/owner-registration.dto';
 import { OwnerRegistrationHeadersDto } from './dto/owner-registration-headers.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
@@ -80,6 +84,43 @@ export class AuthenticationController {
     );
   }
 
+  /** Own profile (name only). */
+  @Patch('me')
+  @SelfService()
+  @Throttle({ limit: 20, ttlMs: 60_000 })
+  updateProfile(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateProfileDto,
+    @AuditContext() audit: AuditRequestContext,
+  ) {
+    return this.authService.updateProfile(user, dto, audit);
+  }
+
+  /** Staff sign-in on a POS terminal: credentials plus an activated terminal. */
+  @Post('terminal-login')
+  @StrictThrottle()
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ limit: 100, ttlMs: 3_600_000 })
+  @Public()
+  async terminalLogin(
+    @Body() dto: TerminalLoginDto,
+    @ClientTypeHeaders() headers: TerminalLoginHeadersDto,
+    @AuditContext() audit: AuditRequestContext,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const result = await this.authService.terminalLogin(
+      dto,
+      authMetadata(headers.clientType, dto.terminalId, audit, dto.deviceKey),
+    );
+    return deliverTokens(
+      result,
+      headers.clientType,
+      response,
+      this.cookies,
+      'user',
+    );
+  }
+
   @Post('login')
   @StrictThrottle()
   @HttpCode(HttpStatus.OK)
@@ -93,7 +134,12 @@ export class AuthenticationController {
   ) {
     const result = await this.authService.login(
       dto,
-      authMetadata(headers.clientType, headers.terminalId, audit),
+      authMetadata(
+        headers.clientType,
+        headers.terminalId,
+        audit,
+        headers.deviceKey,
+      ),
     );
     return deliverTokens(
       result,

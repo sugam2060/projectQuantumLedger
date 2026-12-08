@@ -30,10 +30,12 @@ export function authMetadata(
   clientType: ClientType | undefined,
   terminalId: string | undefined,
   audit: AuditRequestContext,
+  deviceKey?: string,
 ): AuthMetadata {
   return {
     clientType: clientType ?? ClientType.WEB,
     terminalId,
+    ...(deviceKey === undefined ? {} : { deviceKey }),
     userAgent: audit.userAgent,
     ip: audit.ipAddress,
     audit: { ...audit, clientType: clientType ?? ClientType.WEB, terminalId },

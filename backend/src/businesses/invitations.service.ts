@@ -163,8 +163,11 @@ export class InvitationsService {
   }
 
   private frontendBaseUrl(): string {
-    const value = this.app.frontendBaseUrl?.trim().replace(/\/+$/, '');
+    const value = this.app.businessFrontendBaseUrl?.trim().replace(/\/+$/, '');
     if (!value) {
+      this.logger.error(
+        'BUSINESS_FRONTEND_BASE_URL is not set; the invitation was not created',
+      );
       throw new ServiceUnavailableException(
         'The frontend base URL is not configured',
       );

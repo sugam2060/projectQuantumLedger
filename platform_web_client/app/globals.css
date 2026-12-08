@@ -1,26 +1,335 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * Fortis platform design tokens.
+ * Source of truth: designs/platform_*.html (Tailwind CDN config). Class names used in the
+ * mockups (bg-light-surface, p-gutter-xl, text-headline-lg, ...) work unchanged.
+ * The UI is light-only; the `dark-*` colours are used for the dark navy panels.
+ */
+
+@theme {
+  /* Palette (Fortis + Material-style light/dark roles) */
+  --color-fortis-navy: #111D25;
+  --color-fortis-forest: #496D59;
+  --color-fortis-sage: #7FB596;
+  --color-fortis-offwhite: #F2F5F3;
+  --color-light-primary: #111D25;
+  --color-light-on-primary: #FFFFFF;
+  --color-light-primary-container: #D7E4EF;
+  --color-light-on-primary-container: #111D25;
+  --color-light-secondary: #496D59;
+  --color-light-on-secondary: #FFFFFF;
+  --color-light-secondary-container: #C1E9D0;
+  --color-light-on-secondary-container: #133726;
+  --color-light-tertiary: #564334;
+  --color-light-on-tertiary: #FFFFFF;
+  --color-light-tertiary-container: #FBDDC9;
+  --color-light-on-tertiary-container: #27180C;
+  --color-light-error: #BA1A1A;
+  --color-light-on-error: #FFFFFF;
+  --color-light-error-container: #FFDAD5;
+  --color-light-on-error-container: #930009;
+  --color-light-success: #006D3E;
+  --color-light-on-success: #FFFFFF;
+  --color-light-success-container: #96F7B8;
+  --color-light-on-success-container: #00210F;
+  --color-light-warning: #9B4500;
+  --color-light-on-warning: #FFFFFF;
+  --color-light-warning-container: #FFDBCA;
+  --color-light-on-warning-container: #331200;
+  --color-light-info: #00639B;
+  --color-light-on-info: #FFFFFF;
+  --color-light-info-container: #CEE5FF;
+  --color-light-on-info-container: #001D33;
+  --color-light-background: #FBF9F9;
+  --color-light-on-background: #1B1C1C;
+  --color-light-surface: #FBF9F9;
+  --color-light-surface-dim: #DCD9DA;
+  --color-light-surface-bright: #FFFFFF;
+  --color-light-surface-container-lowest: #FFFFFF;
+  --color-light-surface-container-low: #F5F3F3;
+  --color-light-surface-container: #F0EDEE;
+  --color-light-surface-container-high: #EAE7E8;
+  --color-light-surface-container-highest: #E4E2E2;
+  --color-light-on-surface: #1B1C1C;
+  --color-light-surface-variant: #E0E3E7;
+  --color-light-on-surface-variant: #43474B;
+  --color-light-outline: #74777B;
+  --color-light-outline-variant: #C4C7CB;
+  --color-light-inverse-surface: #303031;
+  --color-light-inverse-on-surface: #F3F0F0;
+  --color-light-inverse-primary: #BBC8D3;
+  --color-dark-primary: #BBC8D3;
+  --color-dark-on-primary: #26323A;
+  --color-dark-primary-container: #111D25;
+  --color-dark-on-primary-container: #F2F5F3;
+  --color-dark-secondary: #7FB596;
+  --color-dark-on-secondary: #0F291B;
+  --color-dark-secondary-container: #2A4E3B;
+  --color-dark-on-secondary-container: #C4ECD3;
+  --color-dark-tertiary: #DDC1AE;
+  --color-dark-on-tertiary: #3E2D1F;
+  --color-dark-tertiary-container: #27180C;
+  --color-dark-on-tertiary-container: #FBDDC9;
+  --color-dark-error: #FFB4AB;
+  --color-dark-on-error: #690004;
+  --color-dark-error-container: #930009;
+  --color-dark-on-error-container: #FFDAD5;
+  --color-dark-success: #7ADA9E;
+  --color-dark-on-success: #00391E;
+  --color-dark-success-container: #00522E;
+  --color-dark-on-success-container: #96F7B8;
+  --color-dark-warning: #FFB68E;
+  --color-dark-on-warning: #532200;
+  --color-dark-warning-container: #763300;
+  --color-dark-on-warning-container: #FFDBCA;
+  --color-dark-info: #96CCFF;
+  --color-dark-on-info: #003353;
+  --color-dark-info-container: #004A76;
+  --color-dark-on-info-container: #CEE5FF;
+  --color-dark-background: #131314;
+  --color-dark-on-background: #E4E2E2;
+  --color-dark-surface: #131314;
+  --color-dark-surface-dim: #131314;
+  --color-dark-surface-bright: #39393A;
+  --color-dark-surface-container-lowest: #0E0E0F;
+  --color-dark-surface-container-low: #1B1C1C;
+  --color-dark-surface-container: #1F2020;
+  --color-dark-surface-container-high: #2A2A2B;
+  --color-dark-surface-container-highest: #353535;
+  --color-dark-on-surface: #E4E2E2;
+  --color-dark-surface-variant: #43474B;
+  --color-dark-on-surface-variant: #C4C7CB;
+  --color-dark-outline: #8E9195;
+  --color-dark-outline-variant: #43474B;
+  --color-dark-inverse-surface: #E4E2E2;
+  --color-dark-inverse-on-surface: #303031;
+  --color-dark-inverse-primary: #546069;
+
+  /* Spacing scale */
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 24px;
+  --spacing-gutter-xl: 32px;
+  --spacing-section: 48px;
+  --spacing-page-margin: 24px;
+
+  /* Radii (bare `rounded` = --radius) */
+  --radius: 6px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  /* Type scale */
+  --text-display-lg: 40px;
+  --text-display-lg--line-height: 44px;
+  --text-display-lg--letter-spacing: -0.5px;
+  --text-display-lg--font-weight: 600;
+  --text-display-lg-mobile: 32px;
+  --text-display-lg-mobile--line-height: 36px;
+  --text-display-lg-mobile--letter-spacing: -0.25px;
+  --text-display-lg-mobile--font-weight: 600;
+  --text-headline-lg: 32px;
+  --text-headline-lg--line-height: 38px;
+  --text-headline-lg--letter-spacing: -0.25px;
+  --text-headline-lg--font-weight: 600;
+  --text-headline-md: 24px;
+  --text-headline-md--line-height: 30px;
+  --text-headline-md--letter-spacing: 0px;
+  --text-headline-md--font-weight: 600;
+  --text-headline-sm: 20px;
+  --text-headline-sm--line-height: 26px;
+  --text-headline-sm--letter-spacing: 0px;
+  --text-headline-sm--font-weight: 600;
+  --text-title-lg: 18px;
+  --text-title-lg--line-height: 24px;
+  --text-title-lg--letter-spacing: 0px;
+  --text-title-lg--font-weight: 600;
+  --text-title-md: 16px;
+  --text-title-md--line-height: 22px;
+  --text-title-md--letter-spacing: 0px;
+  --text-title-md--font-weight: 600;
+  --text-body-lg: 16px;
+  --text-body-lg--line-height: 24px;
+  --text-body-lg--letter-spacing: 0px;
+  --text-body-lg--font-weight: 400;
+  --text-body-md: 14px;
+  --text-body-md--line-height: 20px;
+  --text-body-md--letter-spacing: 0px;
+  --text-body-md--font-weight: 400;
+  --text-body-sm: 12px;
+  --text-body-sm--line-height: 18px;
+  --text-body-sm--letter-spacing: 0.1px;
+  --text-body-sm--font-weight: 400;
+  --text-label-lg: 14px;
+  --text-label-lg--line-height: 20px;
+  --text-label-lg--letter-spacing: 0.1px;
+  --text-label-lg--font-weight: 600;
+  --text-label-md: 12px;
+  --text-label-md--line-height: 16px;
+  --text-label-md--letter-spacing: 0.2px;
+  --text-label-md--font-weight: 600;
+  --text-label-sm: 12px;
+  --text-label-sm--line-height: 16px;
+  --text-label-sm--letter-spacing: 0.3px;
+  --text-label-sm--font-weight: 500;
+  --text-mono-lg: 24px;
+  --text-mono-lg--line-height: 30px;
+  --text-mono-lg--letter-spacing: -0.25px;
+  --text-mono-lg--font-weight: 600;
+  --text-mono-md: 14px;
+  --text-mono-md--line-height: 20px;
+  --text-mono-md--letter-spacing: 0px;
+  --text-mono-md--font-weight: 500;
+  --text-mono-sm: 12px;
+  --text-mono-sm--line-height: 16px;
+  --text-mono-sm--letter-spacing: 0.2px;
+  --text-mono-sm--font-weight: 500;
+
+  /* Motion easings */
+  --ease-state-change: ease-out;
+  --ease-surface-enter: cubic-bezier(0.2, 0, 0, 1);
+  --ease-surface-exit: cubic-bezier(0.3, 0, 1, 1);
 }
 
+/* Fonts are loaded with next/font in app/layout.tsx */
 @theme inline {
+  --font-display: var(--font-geist-sans), sans-serif;
+  --font-headline: var(--font-geist-sans), sans-serif;
+  --font-title: var(--font-geist-sans), sans-serif;
+  --font-body: var(--font-geist-sans), sans-serif;
+  --font-label: var(--font-geist-sans), sans-serif;
+  --font-sans: var(--font-geist-sans), sans-serif;
+  --font-heading: var(--font-geist-sans), sans-serif;
+  --font-mono: var(--font-geist-mono), monospace;
+
+  /* shadcn semantic colours -> Fortis tokens */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+:root {
+  --background: #fbf9f9;
+  --foreground: #1b1c1c;
+  --card: #ffffff;
+  --card-foreground: #1b1c1c;
+  --popover: #ffffff;
+  --popover-foreground: #1b1c1c;
+  --primary: #111d25;
+  --primary-foreground: #ffffff;
+  --secondary: #f5f3f3;
+  --secondary-foreground: #1b1c1c;
+  --muted: #f0edee;
+  --muted-foreground: #43474b;
+  --accent: #f5f3f3;
+  --accent-foreground: #1b1c1c;
+  --destructive: #ba1a1a;
+  --border: #c4c7cb;
+  --input: #c4c7cb;
+  --ring: #111d25;
+}
+
+/* Motion durations used by the mockups (duration-state-change, ...) */
+@utility duration-state-change {
+  transition-duration: 100ms;
+}
+@utility duration-surface-enter {
+  transition-duration: 200ms;
+}
+@utility duration-surface-exit {
+  transition-duration: 140ms;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-body;
+  }
+  body {
+    @apply bg-light-surface text-light-on-surface font-body antialiased;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Universal Fortis loader (designs/universal_loader.html). Size it with --loader-size. */
+@layer components {
+  .fortis-loader {
+    --loader-size: 64px;
+    --blade-primary: var(--color-fortis-navy);
+    --blade-accent: var(--color-fortis-forest);
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: calc(var(--loader-size) * 0.22);
+    user-select: none;
+  }
+
+  .fortis-loader[data-surface="dark"] {
+    --blade-primary: var(--color-fortis-offwhite);
+    --blade-accent: var(--color-fortis-sage);
+  }
+
+  .fortis-loader__mark {
+    display: block;
+    width: var(--loader-size);
+    height: var(--loader-size);
+    overflow: visible;
+  }
+
+  .fortis-loader__blade {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: fortis-blade-pulse 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+
+  .fortis-loader__blade--1 {
+    animation-delay: 0ms;
+  }
+  .fortis-loader__blade--2 {
+    animation-delay: 220ms;
+  }
+  .fortis-loader__blade--3 {
+    animation-delay: 440ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fortis-loader__blade {
+      animation: none;
+      opacity: 1;
+    }
+  }
+}
+
+@keyframes fortis-blade-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-4px);
+  }
 }

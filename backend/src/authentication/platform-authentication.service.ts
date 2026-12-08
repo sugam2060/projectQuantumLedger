@@ -17,6 +17,7 @@ import {
 import { authConfig } from '../config';
 import type { ChangePasswordDto } from './dto/password.dto';
 import type { PlatformUserLoginDto } from './dto/platform-user-login.dto';
+import { PermissionService } from '../authorization';
 import { PasswordsRepository } from './passwords.repository';
 import { PasswordService } from './password.service';
 import { PlatformAuthenticationRepository } from './platform-authentication.repository';
@@ -47,6 +48,7 @@ export class PlatformAuthenticationService {
     private readonly passwords: PasswordService,
     private readonly tokens: TokenService,
     private readonly auditLogs: AuditLogsService,
+    private readonly permissions: PermissionService,
     @Inject(authConfig.KEY)
     private readonly config: ConfigType<typeof authConfig>,
   ) {}
@@ -176,6 +178,48 @@ export class PlatformAuthenticationService {
     const result = await this.startSession(account, meta);
     await this.audit(platformUserId, meta, 'platform.password.changed', 200);
     return result;
+  }
+
+  /**
+   * The signed-in staff member, re-read from the database so a disabled account
+   * stops working before its access token expires. Permissions (from the
+   * current role) are only computed on the initial load.
+   */
+  async getCurrentStaff(user: AuthenticatedUser, initialLoad = true) {
+    if (!user.platformUserId || !user.isPlatform) {
+      throw new UnauthorizedException('A platform access token is required');
+    }
+    const account = await this.repository.findAccount(user.platformUserId);
+    if (!account || account.status !== 'active') {
+      throw new UnauthorizedException('Account is not active');
+    }
+    const role = account.isBootstrap ? 'admin' : account.role;
+    const now = Math.floor(Date.now() / 1000);
+    const { tokenIssuedAt, tokenExpiresAt } = user;
+    return {
+      user: { id: account.id, name: account.name, email: account.email },
+      role,
+      status: account.status,
+      isBootstrap: account.isBootstrap,
+      ...(initialLoad && {
+        effectivePermissions: this.permissions.platformPermissions({
+          isBootstrap: account.isBootstrap,
+          platformRole: account.role,
+        }),
+      }),
+      session: {
+        issuedAt: tokenIssuedAt
+          ? new Date(tokenIssuedAt * 1000).toISOString()
+          : null,
+        expiresAt: tokenExpiresAt
+          ? new Date(tokenExpiresAt * 1000).toISOString()
+          : null,
+        expiresInSeconds:
+          tokenExpiresAt === undefined
+            ? null
+            : Math.max(0, tokenExpiresAt - now),
+      },
+    };
   }
 
   async logout(refreshToken: string | undefined): Promise<void> {

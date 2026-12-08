@@ -5,6 +5,7 @@ import { EMAIL_QUEUE } from '../../src/jobs/email/types';
 import type { MailJob } from '../../src/jobs/email/types';
 import { createTestApp } from '../common/helpers/create-test-app';
 import {
+  TEST_DEVICE_KEY,
   createBranch,
   createBusinessWithOwner,
   createMembership,
@@ -69,6 +70,7 @@ describe('roles, members and invitations (real database)', () => {
       .post(`${API}/authentication/login`)
       .set('x-client-type', 'desktop')
       .set('x-terminal-id', terminalId)
+      .set('x-device-key', TEST_DEVICE_KEY)
       .send({ email, password })
       .expect(200);
     return {
@@ -101,6 +103,9 @@ describe('roles, members and invitations (real database)', () => {
 
   function tokenFrom(job: MailJob | undefined): string {
     expect(job).toBeDefined();
+    expect(String(job!.context.invitationUrl)).toContain(
+      'https://app.fortis.test/invitations/accept?token=',
+    );
     return (
       new URL(String(job!.context.invitationUrl)).searchParams.get('token') ??
       ''
@@ -309,6 +314,7 @@ describe('roles, members and invitations (real database)', () => {
         .post(`${API}/authentication/refresh`)
         .set('x-client-type', 'desktop')
         .set('x-terminal-id', seeded.terminalId)
+        .set('x-device-key', TEST_DEVICE_KEY)
         .send({ refreshToken: cashier.auth.refreshToken })
         .expect(401);
       await http
@@ -478,6 +484,7 @@ describe('roles, members and invitations (real database)', () => {
         .post(`${API}/authentication/refresh`)
         .set('x-client-type', 'desktop')
         .set('x-terminal-id', a.terminalId)
+        .set('x-device-key', TEST_DEVICE_KEY)
         .send({ refreshToken: worker.auth.refreshToken })
         .expect(401);
       const { rows } = await owner().query<{ business_id: string }>(
@@ -602,6 +609,9 @@ describe('roles, members and invitations (real database)', () => {
           'token',
         ) ?? '';
       expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(String(queued[0].context.invitationUrl)).toContain(
+        'https://platform.fortis.test/accept-invitation?token=',
+      );
 
       const accepted = await http
         .post(`${API}/platform/users/invitations/accept`)

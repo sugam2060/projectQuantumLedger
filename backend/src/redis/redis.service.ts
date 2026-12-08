@@ -14,6 +14,11 @@ export class RedisService implements OnModuleDestroy {
     await this.redis.quit();
   }
 
+  /** Round-trips to Redis; resolves true on PONG (readiness probe). */
+  async ping(): Promise<boolean> {
+    return (await this.redis.ping()) === 'PONG';
+  }
+
   async set(key: string, value: string, ttl?: number): Promise<void> {
     if (ttl) {
       await this.redis.set(key, value, 'EX', ttl);

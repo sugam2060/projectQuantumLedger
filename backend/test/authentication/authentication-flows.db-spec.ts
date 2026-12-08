@@ -4,6 +4,7 @@ import request from 'supertest';
 import { EMAIL_QUEUE } from '../../src/jobs/email/types';
 import { createTestApp } from '../common/helpers/create-test-app';
 import {
+  TEST_DEVICE_KEY,
   createBusinessWithOwner,
   createPlatformUser,
   createTerminal,
@@ -55,6 +56,7 @@ describe('authentication flows (real database)', () => {
       .post(`${API}/authentication/login`)
       .set('x-client-type', 'desktop')
       .set('x-terminal-id', seeded.terminalId)
+      .set('x-device-key', TEST_DEVICE_KEY)
       .send({ email: seeded.owner.email, password: TEST_PASSWORD });
   }
 
@@ -141,6 +143,7 @@ describe('authentication flows (real database)', () => {
           .post(`${API}/authentication/login`)
           .set('x-client-type', 'desktop')
           .set('x-terminal-id', terminalId)
+          .set('x-device-key', TEST_DEVICE_KEY)
           .send({ email: seeded.owner.email, password: TEST_PASSWORD });
         expect(response.status).toBe(401);
       }
@@ -166,6 +169,7 @@ describe('authentication flows (real database)', () => {
         .post(`${API}/authentication/refresh`)
         .set('x-client-type', 'desktop')
         .set('x-terminal-id', seeded.terminalId)
+        .set('x-device-key', TEST_DEVICE_KEY)
         .send({ refreshToken: first })
         .expect(200);
       const second = refreshed.body.refreshToken as string;
@@ -176,12 +180,14 @@ describe('authentication flows (real database)', () => {
         .post(`${API}/authentication/refresh`)
         .set('x-client-type', 'desktop')
         .set('x-terminal-id', seeded.terminalId)
+        .set('x-device-key', TEST_DEVICE_KEY)
         .send({ refreshToken: first })
         .expect(401);
       await http
         .post(`${API}/authentication/refresh`)
         .set('x-client-type', 'desktop')
         .set('x-terminal-id', seeded.terminalId)
+        .set('x-device-key', TEST_DEVICE_KEY)
         .send({ refreshToken: second })
         .expect(401);
     });
@@ -233,6 +239,7 @@ describe('authentication flows (real database)', () => {
         .post(`${API}/authentication/refresh`)
         .set('x-client-type', 'desktop')
         .set('x-terminal-id', seeded.terminalId)
+        .set('x-device-key', TEST_DEVICE_KEY)
         .send({ refreshToken: login.body.refreshToken })
         .expect(401);
     });
@@ -253,6 +260,7 @@ describe('authentication flows (real database)', () => {
           .post(`${API}/authentication/refresh`)
           .set('x-client-type', 'desktop')
           .set('x-terminal-id', seeded.terminalId)
+          .set('x-device-key', TEST_DEVICE_KEY)
           .send({ refreshToken: token })
           .expect(401);
       }
@@ -266,7 +274,8 @@ describe('authentication flows (real database)', () => {
           .get(`${API}/authentication/me`)
           .set('Authorization', `Bearer ${login.body.accessToken}`)
           .set('x-client-type', 'desktop')
-          .set('x-terminal-id', seeded.terminalId);
+          .set('x-terminal-id', seeded.terminalId)
+          .set('x-device-key', TEST_DEVICE_KEY);
 
       await me().expect(200);
       await owner().query(
@@ -345,6 +354,7 @@ describe('authentication flows (real database)', () => {
         .post(`${API}/authentication/refresh`)
         .set('x-client-type', 'desktop')
         .set('x-terminal-id', seeded.terminalId)
+        .set('x-device-key', TEST_DEVICE_KEY)
         .send({ refreshToken: platformLogin.body.refreshToken })
         .expect(401);
     });

@@ -35,6 +35,11 @@
     "public": false
   },
   {
+    "method": "PATCH",
+    "path": "/authentication/me",
+    "public": false
+  },
+  {
     "method": "POST",
     "path": "/authentication/refresh",
     "public": true
@@ -50,6 +55,11 @@
     "public": true
   },
   {
+    "method": "POST",
+    "path": "/authentication/terminal-login",
+    "public": true
+  },
+  {
     "method": "GET",
     "path": "/businesses/:businessId",
     "public": false
@@ -57,6 +67,11 @@
   {
     "method": "PATCH",
     "path": "/businesses/:businessId",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/businesses/:businessId/audit-logs",
     "public": false
   },
   {
@@ -190,6 +205,36 @@
     "public": false
   },
   {
+    "method": "GET",
+    "path": "/businesses/:businessId/terminals",
+    "public": false
+  },
+  {
+    "method": "PATCH",
+    "path": "/businesses/:businessId/terminals/:terminalId",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/businesses/:businessId/terminals/:terminalId/reset-activation",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/businesses/:businessId/terminals/:terminalId/revoke",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/health/live",
+    "public": true
+  },
+  {
+    "method": "GET",
+    "path": "/health/ready",
+    "public": true
+  },
+  {
     "method": "POST",
     "path": "/invitations/accept",
     "public": true
@@ -216,12 +261,32 @@
   },
   {
     "method": "GET",
+    "path": "/platform/business-requests",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/platform/business-requests/:requestId",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/platform/business-requests/:requestId/reject",
+    "public": false
+  },
+  {
+    "method": "GET",
     "path": "/platform/business/:business_id",
     "public": false
   },
   {
     "method": "GET",
     "path": "/platform/business/:business_id/:branch_id",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/platform/businesses",
     "public": false
   },
   {
@@ -238,6 +303,11 @@
     "method": "POST",
     "path": "/platform/businesses/request",
     "public": true
+  },
+  {
+    "method": "GET",
+    "path": "/platform/dashboard/summary",
+    "public": false
   },
   {
     "method": "POST",
@@ -265,6 +335,11 @@
     "public": false
   },
   {
+    "method": "GET",
+    "path": "/platform/user/me",
+    "public": false
+  },
+  {
     "method": "POST",
     "path": "/platform/user/refresh",
     "public": true
@@ -273,6 +348,26 @@
     "method": "POST",
     "path": "/platform/user/reset-password",
     "public": true
+  },
+  {
+    "method": "GET",
+    "path": "/platform/users",
+    "public": false
+  },
+  {
+    "method": "PATCH",
+    "path": "/platform/users/:platformUserId",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/platform/users/invitations",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/platform/users/invitations/:invitationId/revoke",
+    "public": false
   },
   {
     "method": "POST",

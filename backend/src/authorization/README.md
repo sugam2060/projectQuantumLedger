@@ -93,11 +93,17 @@ bootstrap users always act as `admin`. The role is a claim in the platform acces
 token, so a role change applies at the next refresh (at most 15 minutes). Existing
 staff were migrated to `manager` (bootstrap: `admin`); new rows default to `support`.
 
-| Role      | Permissions                               |
-| --------- | ----------------------------------------- |
-| `admin`   | all                                       |
-| `manager` | business read, provision, create branches |
-| `support` | business read                             |
+| Role      | Permissions                                                                           |
+| --------- | ------------------------------------------------------------------------------------- |
+| `admin`   | all                                                                                   |
+| `manager` | business read, provision, create branches, business requests read + review, dashboard |
+| `support` | business read, business requests read, dashboard                                      |
+
+Platform permissions: `platform:business:read`, `:provision`, `platform:branch:create`, `platform:user:invite`,
+`platform:user:read`, `platform:user:update`, `platform:invitation:read`, `platform:invitation:revoke`,
+`platform:business-request:read`, `platform:business-request:review`, `platform:dashboard:read`.
+They live only in `platform-permission.constant.ts` (not in the `permissions` table or the seed SQL, which hold
+business permissions), so adding one needs no migration.
 
 ## Route audit
 

@@ -11,7 +11,8 @@ const appConfig = (isProduction: boolean): AppConfig => ({
   isProduction,
   port: 3001,
   apiPrefix: '/api/v1',
-  frontendBaseUrl: undefined,
+  platformFrontendBaseUrl: undefined,
+  businessFrontendBaseUrl: undefined,
   corsOrigins: [],
   trustProxy: false,
 });

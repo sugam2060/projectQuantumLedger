@@ -26,7 +26,8 @@
     "test:db:down": "docker compose -f docker-compose.test.yml down",
     "test:db": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./test/jest-db.json",
     "db:generate": "drizzle-kit generate --config=drizzle.config.ts",
-    "db:migrate": "ts-node script/migrate.ts"
+    "db:migrate": "ts-node script/migrate.ts",
+    "db:seed:bootstrap-platform-user": "ts-node script/seed-bootstrap-platform-user.ts"
   },
   "dependencies": {
     "@nestjs/bullmq": "12.0.2",

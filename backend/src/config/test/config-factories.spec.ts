@@ -19,9 +19,10 @@ describe('config factories', () => {
     expect(appConfig()).toEqual({
       nodeEnv: 'development',
       isProduction: false,
-      port: 3001,
+      port: 8000,
       apiPrefix: '/api/v1',
-      frontendBaseUrl: undefined,
+      platformFrontendBaseUrl: undefined,
+      businessFrontendBaseUrl: undefined,
       corsOrigins: [],
       trustProxy: false,
     });
@@ -40,7 +41,8 @@ describe('config factories', () => {
     process.env = {
       NODE_ENV: 'production',
       PORT: '8080',
-      FRONTEND_BASE_URL: 'https://fortis.example/app',
+      PLATFORM_FRONTEND_BASE_URL: 'https://platform.fortis.example/admin/',
+      BUSINESS_FRONTEND_BASE_URL: 'https://fortis.example/app',
       CORS_ALLOWED_ORIGINS:
         'https://pos.fortis.example, https://fortis.example',
       TRUST_PROXY: '1',
@@ -52,8 +54,13 @@ describe('config factories', () => {
       nodeEnv: 'production',
       isProduction: true,
       port: 8080,
-      frontendBaseUrl: 'https://fortis.example/app',
-      corsOrigins: ['https://fortis.example', 'https://pos.fortis.example'],
+      platformFrontendBaseUrl: 'https://platform.fortis.example/admin/',
+      businessFrontendBaseUrl: 'https://fortis.example/app',
+      corsOrigins: [
+        'https://platform.fortis.example',
+        'https://fortis.example',
+        'https://pos.fortis.example',
+      ],
       trustProxy: 1,
     });
     expect(throttleConfig()).toEqual({

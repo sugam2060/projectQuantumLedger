@@ -3,7 +3,11 @@ import type { INestApplication } from '@nestjs/common';
 import { getQueueToken } from '@nestjs/bullmq';
 import { EMAIL_QUEUE } from '../../src/jobs/email/types';
 import { createTestApp } from '../common/helpers/create-test-app';
-import { createBusinessWithOwner, TEST_PASSWORD } from './helpers/factories';
+import {
+  createBusinessWithOwner,
+  TEST_DEVICE_KEY,
+  TEST_PASSWORD,
+} from './helpers/factories';
 import { closePools, owner, truncateAll } from './helpers/test-db';
 
 /**
@@ -43,6 +47,7 @@ describe('test infrastructure', () => {
       .post('/api/v1/authentication/login')
       .set('x-client-type', 'desktop')
       .set('x-terminal-id', seeded.terminalId)
+      .set('x-device-key', TEST_DEVICE_KEY)
       .send({ email: seeded.owner.email, password: TEST_PASSWORD });
 
     expect(response.status).toBe(200);

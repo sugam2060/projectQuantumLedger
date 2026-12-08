@@ -1,6 +1,14 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
+import { PERMISSION_DENIED } from '../authorization';
+import { decodeKeysetCursor, pageOf } from '../common/utils/keyset-cursor.util';
 import type { RequestSession } from '../database/database.types';
 import { AuditLogsRepository } from './audit-logs.repository';
+import type { ListAuditLogsQueryDto } from './dto/list-audit-logs-query.dto';
 import type {
   AuditTransaction,
   PlatformAuditEvent,
@@ -45,5 +53,47 @@ export class AuditLogsService {
         `Could not persist platform audit event ${event.action}`,
       );
     }
+  }
+
+  /** A page of the business's access logs (audit:read was checked by the guard). */
+  async listForBusiness(
+    businessId: string,
+    user: RequestSession,
+    query: ListAuditLogsQueryDto,
+  ) {
+    if (!user.userId || user.isPlatform === true) {
+      throw new ForbiddenException(PERMISSION_DENIED);
+    }
+    const from = query.from ? new Date(query.from) : null;
+    const to = query.to ? new Date(query.to) : null;
+    if (from && to && from.getTime() > to.getTime()) {
+      throw new BadRequestException('"from" must not be after "to"');
+    }
+    const scope = {
+      list: 'audit-logs',
+      businessId,
+      eventType: query.eventType ?? null,
+      userId: query.userId ?? null,
+      terminalId: query.terminalId ?? null,
+      from: from?.toISOString() ?? null,
+      to: to?.toISOString() ?? null,
+    };
+    const cursor = query.cursor
+      ? decodeKeysetCursor(query.cursor, scope)
+      : null;
+    const rows = await this.repository.listForBusiness(
+      { userId: user.userId, businessId },
+      {
+        businessId,
+        eventType: query.eventType,
+        userId: query.userId,
+        terminalId: query.terminalId,
+        from,
+        to,
+        cursor,
+        limit: query.limit,
+      },
+    );
+    return pageOf(rows, query.limit, scope);
   }
 }

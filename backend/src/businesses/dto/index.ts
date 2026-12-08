@@ -15,3 +15,6 @@ export {
   CreateInvitationsDto,
   InvitationTokenQueryDto,
 } from './invitation.dto';
+export { ListTerminalsQueryDto } from './list-terminals-query.dto';
+export { TerminalIdParamDto } from './terminal-id-param.dto';
+export { UpdateTerminalDto } from './update-terminal.dto';

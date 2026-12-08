@@ -151,7 +151,7 @@ export class PlatformUsersService {
     const token = generateOpaqueToken();
     const tokenHash = hashOpaqueToken(token);
     const expiresAt = new Date(now.getTime() + INVITATION_TTL_MS);
-    const invitationUrl = `${frontendBaseUrl}/platform/accept-invite?token=${encodeURIComponent(token)}`;
+    const invitationUrl = `${frontendBaseUrl}/accept-invitation?token=${encodeURIComponent(token)}`;
 
     let mailJob: MailJob;
     try {
@@ -210,8 +210,11 @@ export class PlatformUsersService {
   }
 
   private getFrontendBaseUrl(): string {
-    const value = this.config.frontendBaseUrl?.trim();
+    const value = this.config.platformFrontendBaseUrl?.trim();
     if (!value) {
+      this.logger.error(
+        'PLATFORM_FRONTEND_BASE_URL is not set; the staff invitation was not created',
+      );
       throw new ServiceUnavailableException(
         'The frontend base URL is not configured correctly',
       );
@@ -226,6 +229,9 @@ export class PlatformUsersService {
         throw new Error();
       }
     } catch {
+      this.logger.error(
+        'PLATFORM_FRONTEND_BASE_URL must be an http(s) URL without query or hash',
+      );
       throw new ServiceUnavailableException(
         'The frontend base URL is not configured correctly',
       );

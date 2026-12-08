@@ -48,6 +48,7 @@ describe('businesses controllers', () => {
     [BranchesController, 'listBranches', Permission.BRANCH_READ],
     [BranchesController, 'getBranch', Permission.BRANCH_READ],
     [TerminalsController, 'activateTerminal', Permission.TERMINAL_ACTIVATE],
+    [TerminalsController, 'resetActivation', Permission.TERMINAL_UPDATE],
   ] as const)('%p.%s requires %s', (controller, handler, permission) => {
     expect(requiredFor(controller, handler)).toEqual([permission]);
   });

@@ -46,14 +46,15 @@ export const platformUsers = pgTable(
       sql`status IN ('active', 'disabled', 'suspended')`,
     ),
 
-    // Login can read only the row matching the normalized email explicitly
-    // supplied in this transaction's auth context. Authenticated users can
-    // still read only their own row.
+    // Sign-in goes through app.auth_find_platform_user_* (this table is not read
+    // for it). An active staff member can read the staff directory (the dashboard
+    // counts and the staff list); password_hash is not selectable by fortis_app
+    // (column privileges in 03-app-grant-least-privilege.sql).
     pgPolicy('platform_users_select', {
       for: 'select',
       to: 'fortis_app',
       using: sql`
-        id = app.current_platform_user_id() OR app.is_bootstrap_platform_user()
+        id = app.current_platform_user_id() OR app.is_platform_user()
       `,
     }),
 

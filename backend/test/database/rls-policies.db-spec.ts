@@ -351,22 +351,46 @@ describe('RLS policies (as fortis_app)', () => {
       ).rejects.toMatchObject({ code: '42501' });
     });
 
-    it('lets only bootstrap staff list other platform users', async () => {
+    it('never lets the runtime role read terminal device-key hashes', async () => {
+      const { a } = await world();
+      await expect(
+        asApp(as(a.owner.id), (client) =>
+          client.query('SELECT device_key_hash FROM terminals'),
+        ),
+      ).rejects.toMatchObject({ code: '42501' });
+      const { rows } = await asApp(as(a.owner.id), (client) =>
+        client.query('SELECT id, status, activated_at FROM terminals'),
+      );
+      expect(rows.length).toBeGreaterThan(0);
+    });
+
+    it('lets active staff list the staff directory, and nobody else', async () => {
       const staff = await createPlatformUser();
       const other = await createPlatformUser();
       const boss = await createPlatformUser({ isBootstrap: true });
+      const everyone = [staff.id, other.id, boss.id].sort();
+      for (const actor of [staff, boss]) {
+        expect(
+          await ids(
+            { 'app.platform_user_id': actor.id },
+            'SELECT id FROM platform_users',
+          ),
+        ).toEqual(everyone);
+      }
+      await owner().query(
+        "UPDATE platform_users SET status = 'disabled' WHERE id = $1",
+        [other.id],
+      );
       expect(
         await ids(
-          { 'app.platform_user_id': staff.id },
+          { 'app.platform_user_id': other.id },
           'SELECT id FROM platform_users',
         ),
-      ).toEqual([staff.id]);
+      ).toEqual([other.id]);
+      const { owner: boss2 } = await createBusinessWithOwner();
       expect(
-        await ids(
-          { 'app.platform_user_id': boss.id },
-          'SELECT id FROM platform_users',
-        ),
-      ).toEqual([staff.id, other.id, boss.id].sort());
+        await ids({ 'app.user_id': boss2.id }, 'SELECT id FROM platform_users'),
+      ).toEqual([]);
     });
   });
 

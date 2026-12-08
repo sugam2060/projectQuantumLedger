@@ -50,6 +50,16 @@ export class PermissionService {
     const granted = PLATFORM_ROLE_PERMISSIONS[role];
     return permissions.every((permission) => granted.includes(permission));
   }
+
+  /** Every platform permission the staff member's role grants, sorted. */
+  platformPermissions(staff: {
+    isBootstrap?: boolean;
+    platformRole?: string;
+  }): PlatformPermissionKey[] {
+    const role = staff.isBootstrap ? 'admin' : staff.platformRole;
+    if (!isPlatformRole(role)) return [];
+    return [...PLATFORM_ROLE_PERMISSIONS[role]].sort();
+  }
 }
 
 function isPlatformRole(value: unknown): value is PlatformRole {

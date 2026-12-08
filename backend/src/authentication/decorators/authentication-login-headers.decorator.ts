@@ -7,6 +7,7 @@ export const AuthenticationLoginHeaders = createParamDecorator(
     return {
       clientType: request.headers['x-client-type'],
       terminalId: request.headers['x-terminal-id'],
+      deviceKey: request.headers['x-device-key'],
     };
   },
 );

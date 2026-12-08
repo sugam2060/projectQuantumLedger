@@ -55,7 +55,8 @@ export class PlatformBusinessesController {
     );
   }
 
-  @Get()
+  /** `GET /platform/businesses` is canonical; `GET /platform` is a deprecated alias. */
+  @Get(['businesses', ''])
   @RequiredPlatformPermission(PlatformPermission.BUSINESS_READ)
   async listBusinesses(
     @Query() query: ListBusinessesQueryDto,

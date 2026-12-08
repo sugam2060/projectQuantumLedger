@@ -71,10 +71,22 @@ describe('validateEnv', () => {
     ).toThrow('DB_POOL_MIN');
   });
 
-  it('rejects a non-http FRONTEND_BASE_URL', () => {
-    expect(() =>
-      validateEnv({ ...validEnv(), FRONTEND_BASE_URL: 'not a url' }),
-    ).toThrow('FRONTEND_BASE_URL');
+  it.each(['PLATFORM_FRONTEND_BASE_URL', 'BUSINESS_FRONTEND_BASE_URL'])(
+    'rejects a non-http %s',
+    (name) => {
+      expect(() => validateEnv({ ...validEnv(), [name]: 'not a url' })).toThrow(
+        name,
+      );
+      expect(() =>
+        validateEnv({ ...validEnv(), [name]: 'ftp://files.example' }),
+      ).toThrow(name);
+    },
+  );
+
+  it('no longer knows FRONTEND_BASE_URL (it is ignored, not an alias)', () => {
+    expect(
+      validateEnv({ ...validEnv(), FRONTEND_BASE_URL: 'x' }),
+    ).not.toHaveProperty('PLATFORM_FRONTEND_BASE_URL');
   });
 
   it('rejects an unknown NODE_ENV', () => {
@@ -106,7 +118,12 @@ describe('validateEnv', () => {
 
   it('treats empty optional values as unset', () => {
     expect(() =>
-      validateEnv({ ...validEnv(), MAIL_REPLY_TO: '', FRONTEND_BASE_URL: ' ' }),
+      validateEnv({
+        ...validEnv(),
+        MAIL_REPLY_TO: '',
+        PLATFORM_FRONTEND_BASE_URL: ' ',
+        BUSINESS_FRONTEND_BASE_URL: '',
+      }),
     ).not.toThrow();
   });
 

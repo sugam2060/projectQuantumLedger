@@ -10,4 +10,5 @@ process.env.JWT_SECRET ??= 'test-jwt-secret-that-is-at-least-32-characters';
 // Generous limits so suites are not throttled; throttling has its own tests.
 process.env.THROTTLE_LIMIT = '10000';
 process.env.AUTH_THROTTLE_LIMIT = '10000';
-process.env.FRONTEND_BASE_URL ??= 'https://app.fortis.test';
+process.env.PLATFORM_FRONTEND_BASE_URL ??= 'https://platform.fortis.test';
+process.env.BUSINESS_FRONTEND_BASE_URL ??= 'https://app.fortis.test';

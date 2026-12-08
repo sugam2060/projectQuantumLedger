@@ -5,6 +5,7 @@ import { EMAIL_QUEUE } from '../../src/jobs/email/types';
 import type { MailJob } from '../../src/jobs/email/types';
 import { createTestApp } from '../common/helpers/create-test-app';
 import {
+  TEST_DEVICE_KEY,
   createBusinessWithOwner,
   createPlatformUser,
   createUser,
@@ -49,6 +50,7 @@ describe('password flows (real database)', () => {
       .post(`${API}/authentication/login`)
       .set('x-client-type', 'desktop')
       .set('x-terminal-id', seeded.terminalId)
+      .set('x-device-key', TEST_DEVICE_KEY)
       .send({ email: seeded.owner.email, password });
   }
 
@@ -57,6 +59,7 @@ describe('password flows (real database)', () => {
       .post(`${API}/authentication/refresh`)
       .set('x-client-type', 'desktop')
       .set('x-terminal-id', seeded.terminalId)
+      .set('x-device-key', TEST_DEVICE_KEY)
       .send({ refreshToken });
   }
 
@@ -75,6 +78,10 @@ describe('password flows (real database)', () => {
   /** The token embedded in the queued reset email's link. */
   async function resetTokenFor(email: string): Promise<string> {
     const mail = await waitForMail(email);
+    // Business accounts reset in the business client, never the platform one.
+    expect(String(mail.context.resetUrl)).toContain(
+      'https://app.fortis.test/reset-password?token=',
+    );
     return (
       new URL(String(mail.context.resetUrl)).searchParams.get('token') ?? ''
     );
@@ -255,7 +262,7 @@ describe('password flows (real database)', () => {
       const token =
         new URL(String(mail.context.resetUrl)).searchParams.get('token') ?? '';
       expect(String(mail.context.resetUrl)).toContain(
-        '/platform/reset-password?token=',
+        'https://platform.fortis.test/reset-password?token=',
       );
       await http
         .post(`${API}/platform/user/reset-password`)

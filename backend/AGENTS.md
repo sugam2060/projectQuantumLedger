@@ -1,6 +1,6 @@
 # Fortis POS
 
-NestJS backend: PostgreSQL (Drizzle ORM), Redis, RabbitMQ, Passport auth, NestJS Observe.
+NestJS backend: PostgreSQL (Drizzle ORM), Redis, BullMQ (Redis-backed queues), Passport auth, NestJS Observe.
 
 
 ## Instruction file update rule
@@ -27,7 +27,7 @@ For library docs, use context7.
 ```bash
 npm run dev:up | dev:down                # local Postgres + Redis + Mailpit (docker-compose.yml)
 npm run start:dev | start:prod
-npm run db:generate | db:migrate
+npm run db:generate | db:migrate | db:seed:bootstrap-platform-user
 npm run test | test:e2e | test:cov
 npm run test:db:up && npm run test:db    # real Postgres + Redis (docker-compose.test.yml)
 ```
@@ -38,6 +38,11 @@ Raw SQL that Drizzle cannot generate lives in `script/sql/` and is applied by `s
 around the Drizzle migrations (`npm run db:migrate`). Authorization reference data (permission
 catalogue, system roles and their grants) is seeded by `script/sql/04-seed-authorization.sql` on every
 run; it is idempotent and runs in one transaction, and a failure rolls it back and fails the run.
+Create the initial platform staff account separately with `npm run db:seed:bootstrap-platform-user` after
+migrations. Set `BOOTSTRAP_PLATFORM_EMAIL`, `BOOTSTRAP_PLATFORM_NAME`, and `BOOTSTRAP_PLATFORM_PASSWORD`
+alongside `DATABASE_MIGRATION_URL` in the environment or `backend/.env`. It hashes the password with Argon2id,
+is safe to rerun for the same bootstrap email, and refuses to create a second bootstrap user or promote an
+existing non-bootstrap account.
 Migration works without SUPERUSER (managed Postgres): the migration user needs CREATEROLE and must own
 the database. It creates `fortis_app` and sets its password (`FORTIS_APP_DB_PASSWORD`); a `fortis_app`
 created by someone else needs `FORTIS_APP_ROLE_EXTERNALLY_MANAGED=true`. Migration refuses a `fortis_app`
@@ -61,14 +66,14 @@ src/<feature>/
   README.md                 endpoints, rules, gotchas, tests
 ```
 
-Current features: `authentication/`, `audit-logs/`, `authorization/`, `businesses/`, `platform/`.
+Current features: `authentication/`, `audit-logs/`, `authorization/`, `businesses/`, `health/`, `platform/`.
 Cross-cutting and infra folders:
 
-- `common/`: framework pieces used by 2+ features (`decorators/`, `guards/`, `types/`, `utils/`). No business rules, no SQL, no imports from feature folders.
+- `common/`: framework pieces used by 2+ features (`decorators/`, `dto/`, `guards/`, `types/`, `utils/`; e.g. `KeysetPageQueryDto` and `keyset-cursor.util.ts` for list routes). No business rules, no SQL, no imports from feature folders.
 - `config/`: one `registerAs` file per concern + `types/` + `env.validation.ts`. The only place that reads `process.env` (besides `script/`).
 - `database/`: pool provider, `DatabaseService`, Drizzle schemas grouped by domain in `schemas/{auth,business,audit}/`, one table per file.
 - `redis/`, `storage/`: infra modules (Redis client, object storage).
-- `jobs/`: RabbitMQ queue module (`queue.module.ts`) and background jobs (`email/`).
+- `jobs/`: BullMQ queue module (`queue.module.ts`, Redis-backed) and background jobs (`email/`).
 - `types/`: app-wide shared types.
 - `script/`: `migrate.ts` and raw SQL. `drizzle/`: migrations.
 
@@ -105,6 +110,8 @@ Tests:
   `docker-compose.test.yml`. Global setup recreates the database and runs `script/migrate.ts`, so RLS,
   roles and SQL functions are the real ones. Use `test/database/helpers/` (pools as owner / fortis_app,
   `truncateAll`, factories) and `test/common/helpers/create-test-app.ts` for full-stack tests.
+- `test/<area>/*.e2e-spec.ts` that boot `AppModule` without a database use `test/common/helpers/create-offline-app.ts` (Redis and queue stubbed; guards and validation only). Data paths belong in `*.db-spec.ts`.
+- New list routes use keyset pagination: extend `KeysetPageQueryDto`, bind the cursor to the filters with `common/utils/keyset-cursor.util.ts`.
 - `test/common/route-baseline.e2e-spec.ts` records every route (method + path + public flag). A route change
   must be intentional: regenerate with `UPDATE_ROUTE_BASELINE=1` and note it in the change.
 
@@ -159,12 +166,12 @@ with the Observe MCP server. Link a project with `npx @nestjs/observe link`.
 
 ## Health
 
-Health endpoints (`GET /health/live`, `GET /health/ready`) are planned but not implemented yet.
+`src/health/`: `GET /health/live` (process up, no dependencies) and `GET /health/ready` (Postgres `SELECT 1` + Redis `PING`, 2 s timeout each; `503` with the same body shape when one is down). Both are `@Public()` and `@SkipThrottle()`. Probe liveness on `/live` only; use `/ready` for traffic routing. The BullMQ queue is not part of readiness. Details: `src/health/README.md`.
 
 ## Env
 
 See `.env.example`. Required: `DATABASE_URL`, `DATABASE_MIGRATION_URL`, `FORTIS_APP_DB_PASSWORD`, `JWT_ACCESS_SECRET`,
-`REDIS_URL`, `FRONTEND_BASE_URL`, `CLOUDINARY_*`, `MAIL_*`, `NODE_ENV`. Everything else is optional with the default shown
+`REDIS_URL`, `PLATFORM_FRONTEND_BASE_URL`, `BUSINESS_FRONTEND_BASE_URL`, `CLOUDINARY_*`, `MAIL_*`, `NODE_ENV`. Everything else is optional with the default shown
 (commented out) there. Config is read only in `src/config/` (and `script/`). Never commit secrets.
 
 ## Done When

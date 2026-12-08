@@ -1,10 +1,21 @@
 import { Injectable } from '@nestjs/common';
-import { sql } from 'drizzle-orm';
+import { and, desc, eq, lt, or, sql, type SQL } from 'drizzle-orm';
+import type { KeysetCursor } from '../common/utils/keyset-cursor.util';
 import { DatabaseService } from '../database/database.service';
-import { invitations } from '../database/schemas';
+import { invitations, platformUsers } from '../database/schemas';
 import type { PlatformTransaction } from './types';
 
 type NewInvitation = typeof invitations.$inferInsert;
+
+const STAFF_COLUMNS = {
+  id: platformUsers.id,
+  email: platformUsers.emailNormalized,
+  name: platformUsers.name,
+  role: platformUsers.role,
+  status: platformUsers.status,
+  isBootstrap: platformUsers.isBootstrap,
+  createdAt: platformUsers.createdAt,
+};
 
 /** SQL for platform users and their invitations. */
 @Injectable()
@@ -59,5 +70,76 @@ export class PlatformUsersRepository {
     values: NewInvitation,
   ): Promise<void> {
     await tx.insert(invitations).values(values);
+  }
+
+  /** Runs `work` in one transaction as a platform user. */
+  inPlatformTransaction<T>(
+    platformUserId: string,
+    work: (tx: PlatformTransaction) => Promise<T>,
+  ): Promise<T> {
+    return this.database.transactionWithSession(
+      { isPlatform: true, platformUserId },
+      work,
+    );
+  }
+
+  /** One keyset page of staff accounts (newest first); `limit + 1` rows. */
+  listPage(
+    tx: PlatformTransaction,
+    input: {
+      status?: string;
+      role?: string;
+      cursor: KeysetCursor | null;
+      limit: number;
+    },
+  ) {
+    const conditions: SQL[] = [];
+    if (input.status) conditions.push(eq(platformUsers.status, input.status));
+    if (input.role) conditions.push(eq(platformUsers.role, input.role));
+    if (input.cursor) {
+      conditions.push(
+        or(
+          lt(platformUsers.createdAt, input.cursor.createdAt),
+          and(
+            eq(platformUsers.createdAt, input.cursor.createdAt),
+            lt(platformUsers.id, input.cursor.id),
+          ),
+        )!,
+      );
+    }
+    return tx
+      .select(STAFF_COLUMNS)
+      .from(platformUsers)
+      .where(and(...conditions))
+      .orderBy(desc(platformUsers.createdAt), desc(platformUsers.id))
+      .limit(input.limit + 1);
+  }
+
+  async findById(tx: PlatformTransaction, platformUserId: string) {
+    const [row] = await tx
+      .select(STAFF_COLUMNS)
+      .from(platformUsers)
+      .where(eq(platformUsers.id, platformUserId))
+      .limit(1);
+    return row;
+  }
+
+  /**
+   * Changes a staff account through app.update_platform_user, which enforces who
+   * may change whom and ends the target's sessions when needed.
+   * Outcomes: ok | not_found | forbidden | invalid.
+   */
+  async update(
+    tx: PlatformTransaction,
+    input: { platformUserId: string; role?: string; status?: string },
+  ): Promise<string> {
+    const result = await tx.execute<{ outcome: string }>(
+      sql`SELECT app.update_platform_user(
+            ${input.platformUserId}::uuid,
+            ${input.role ?? null}::text,
+            ${input.status ?? null}::text
+          ) AS outcome`,
+    );
+    return result.rows[0]?.outcome ?? 'invalid';
   }
 }

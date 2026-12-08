@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   Headers,
   HttpCode,
   HttpStatus,
@@ -24,6 +25,8 @@ import { ClientTypeHeaders } from './decorators/client-type-headers.decorator';
 import { AuthenticationLogoutHeadersDto } from './dto/authentication-logout-headers.dto';
 import { isBrowserClient } from './dto/client-login.dto';
 import { OptionalClientTypeHeadersDto } from './dto/optional-client-type-headers.dto';
+import { PlatformMeHeaders } from './decorators/platform-me-headers.decorator';
+import { PlatformMeHeadersDto } from './dto/platform-me-headers.dto';
 import { PlatformUserLoginDto } from './dto/platform-user-login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import {
@@ -124,6 +127,17 @@ export class PlatformAuthenticationController {
         (browser ? this.cookies.readRefreshCookie(request) : undefined),
     );
     if (browser) this.cookies.clearRefreshCookie(response, 'platform');
+  }
+
+  /** Signed-in staff profile, role and (on the initial load) permissions. */
+  @Get('me')
+  @SelfService()
+  @Throttle({ limit: 60, ttlMs: 60_000 })
+  getCurrentStaff(
+    @CurrentUser() user: AuthenticatedUser,
+    @PlatformMeHeaders() headers: PlatformMeHeadersDto,
+  ) {
+    return this.platformAuthService.getCurrentStaff(user, headers.initialLoad);
   }
 
   @Post('logout-all')

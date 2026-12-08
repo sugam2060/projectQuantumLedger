@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "8b5f0e0c-996b-536d-8e89-6f6cec7d7b81",
     "name": "Fortis API - Fortis staff",
-    "description": "Every Fortis staff (platform) route of the backend (prefix `/api/v1`): staff sign-in and passwords, the business directory, provisioning, branch creation, the public business request form, and staff invitations. Business-user routes are in **Fortis API - Business users**.\n\n## Setup\n\n1. Start the API with its services: `npm run dev:up`, `npm run db:migrate`, `npm run start:dev`.\n2. Set `baseUrl` (default `http://localhost:3000/api/v1`), `platformEmail` and `platformPassword`.\n3. Run **01 Sign in and session > Login**. It stores the staff tokens.\n\nThe first (bootstrap) staff account is created directly in the database by an operator; there is no API for it. Emailed tokens (password reset, staff invitations) must be copied from the email; locally they are in the Mailpit inbox.\n\n## Authentication and checks\n\nCollection auth is `Bearer {{platformAccessToken}}`; public routes override it with *No Auth*. Every request checks the `X-Request-Id` header and, for errors, the `{ statusCode, error, message, requestId }` body. Each request adds its own checks and stores the ids later requests need.",
+    "description": "Every Fortis staff (platform) route of the backend (prefix `/api/v1`): staff sign-in and passwords, the business directory, provisioning, branch creation, the public business request form, business request review, the dashboard, and staff accounts and invitations. Business-user routes are in **Fortis API - Business users**.\n\n## Setup\n\n1. Start the API with its services: `npm run dev:up`, `npm run db:migrate`, `npm run start:dev`.\n2. Set `baseUrl` (default `http://localhost:3000/api/v1`), `platformEmail` and `platformPassword`.\n3. Run **01 Sign in and session > Login**. It stores the staff tokens.\n\nThe first (bootstrap) staff account is created directly in the database by an operator; there is no API for it. Emailed tokens (password reset, staff invitations) must be copied from the email; locally they are in the Mailpit inbox.\n\n## Authentication and checks\n\nCollection auth is `Bearer {{platformAccessToken}}`; public routes override it with *No Auth*. Every request checks the `X-Request-Id` header and, for errors, the `{ statusCode, error, message, requestId }` body. Each request adds its own checks and stores the ids later requests need.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -138,6 +138,24 @@
       "value": "<set-an-invitee-password-10+-chars>",
       "type": "string",
       "description": "Password for the invited staff account"
+    },
+    {
+      "key": "businessRequestId",
+      "value": "",
+      "type": "string",
+      "description": "Set by List business requests; used by Get and Reject"
+    },
+    {
+      "key": "platformStaffId",
+      "value": "",
+      "type": "string",
+      "description": "Set by List staff; target of Update staff member"
+    },
+    {
+      "key": "platformInvitationId",
+      "value": "",
+      "type": "string",
+      "description": "Set by List staff invitations; target of Revoke"
     }
   ],
   "item": [
@@ -163,14 +181,8 @@
               }
             ],
             "url": {
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "platform",
-                "user",
-                "login"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "user", "login"],
               "raw": "{{baseUrl}}/platform/user/login"
             },
             "description": "**Prerequisite:** an active staff account. The first (bootstrap) account has no API: it is created directly in the database by an operator.\n\n**Errors:** 400 invalid body, 401 wrong credentials (same message for unknown emails), 429 rate limited.",
@@ -228,14 +240,8 @@
               }
             ],
             "url": {
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "platform",
-                "user",
-                "refresh"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "user", "refresh"],
               "raw": "{{baseUrl}}/platform/user/refresh"
             },
             "description": "Rotates the refresh token (body for native clients, cookie for web). Refresh single-flight: a replayed rotated token signs the staff member out everywhere. **Errors:** 401, 429.",
@@ -292,14 +298,8 @@
               }
             ],
             "url": {
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "platform",
-                "user",
-                "change-password"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "user", "change-password"],
               "raw": "{{baseUrl}}/platform/user/change-password"
             },
             "description": "Signs out every device and returns a new session. The test swaps the two password variables. **Errors:** 400, 403 wrong current password, 429.",
@@ -344,14 +344,8 @@
               }
             ],
             "url": {
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "platform",
-                "user",
-                "forgot-password"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "user", "forgot-password"],
               "raw": "{{baseUrl}}/platform/user/forgot-password"
             },
             "description": "Always 202 with the same message.",
@@ -392,14 +386,8 @@
               }
             ],
             "url": {
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "platform",
-                "user",
-                "reset-password"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "user", "reset-password"],
               "raw": "{{baseUrl}}/platform/user/reset-password"
             },
             "description": "**Prerequisite:** `platformResetToken` from the emailed link. Signs out everywhere. **Errors:** one generic 400.",
@@ -451,12 +439,54 @@
               }
             ],
             "url": {
-              "host": [
-                "{{baseUrl}}"
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "businesses"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": ">= 1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "1-100"
+                }
               ],
-              "path": [
-                "platform"
-              ],
+              "raw": "{{baseUrl}}/platform/businesses?page=1&limit=20"
+            },
+            "description": "Paginated directory of active and inactive businesses: `{ data, pagination }`. Stores the first business as `businessId`.\n\nCanonical path. `GET /platform` still works as a deprecated alias (see the next request)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('paginated', () => pm.expect(body.pagination.page).to.eql(1));",
+                  "if (body.data.length && !pm.collectionVariables.get('businessId')) pm.collectionVariables.set('businessId', body.data[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "c925376e-f78e-5634-bef7-a44ac3a07459",
+          "name": "List businesses (deprecated path)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-client-type",
+                "value": "{{clientType}}",
+                "description": "web, desktop or mobile. Native clients get the refresh token in the body; web gets it as an httpOnly cookie."
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform"],
               "query": [
                 {
                   "key": "page",
@@ -471,7 +501,7 @@
               ],
               "raw": "{{baseUrl}}/platform?page=1&limit=20"
             },
-            "description": "Paginated directory of active and inactive businesses: `{ data, pagination }`. Stores the first business as `businessId`."
+            "description": "Deprecated alias of **List businesses**; use `GET /platform/businesses`."
           },
           "event": [
             {
@@ -501,14 +531,8 @@
               }
             ],
             "url": {
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "platform",
-                "business",
-                "{{businessId}}"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "business", "{{businessId}}"],
               "raw": "{{baseUrl}}/platform/business/{{businessId}}"
             },
             "description": "Business, its branches (active and inactive) and memberships. Stores the first branch as `branchId`. **Errors:** 400 missing or invalid x-client-type, 404."
@@ -541,9 +565,7 @@
               }
             ],
             "url": {
-              "host": [
-                "{{baseUrl}}"
-              ],
+              "host": ["{{baseUrl}}"],
               "path": [
                 "platform",
                 "business",
@@ -588,14 +610,8 @@
               }
             ],
             "url": {
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "platform",
-                "businesses",
-                "create"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "businesses", "create"],
               "query": [
                 {
                   "key": "requested_business_id",
@@ -653,15 +669,8 @@
               }
             ],
             "url": {
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "platform",
-                "businesses",
-                "{{businessId}}",
-                "branches"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "businesses", "{{businessId}}", "branches"],
               "raw": "{{baseUrl}}/platform/businesses/{{businessId}}/branches"
             },
             "description": "**Permission:** `platform:branch:create`. Creates a branch with its terminals (each gets an activation code) and emails the active owner. `terminals` is optional (one inactive terminal by default; up to 50).\n\n**Errors:** 403, 404 unknown business, 409 duplicate code or idempotency conflict, 422.",
@@ -710,14 +719,8 @@
               }
             ],
             "url": {
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "platform",
-                "businesses",
-                "request"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "businesses", "request"],
               "raw": "{{baseUrl}}/platform/businesses/request"
             },
             "description": "Public, web only, 5 requests per hour per client. All three documents are required (stored in Cloudinary). Answers 201 with a generic acknowledgement.\n\n**Prerequisite:** replace the three `/path/to/...` placeholders with local files.\n\n**Errors:** 400 missing fields or files, 413 file too large, 429.",
@@ -815,8 +818,133 @@
       ]
     },
     {
+      "name": "05 Business request review",
+      "item": [
+        {
+          "id": "a74390f1-3672-577a-8573-31bb3b3ed6ac",
+          "name": "List business requests",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "business-requests"],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "pending",
+                  "description": "pending, approved or rejected (optional)"
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "1-100"
+                },
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "description": "nextCursor of the previous page (opaque)"
+                }
+              ],
+              "raw": "{{baseUrl}}/platform/business-requests?status=pending&limit=20&cursor="
+            },
+            "description": "**Permission:** `platform:business-request:read`. Newest first; `{ items, nextCursor }`. Stores the first request as `businessRequestId`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('has items', () => pm.expect(body.items).to.be.an('array'));",
+                  "if (body.items.length) pm.collectionVariables.set('businessRequestId', body.items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "89a87ed9-a958-5b48-bb08-61c31e4ffb37",
+          "name": "Get business request",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": [
+                "platform",
+                "business-requests",
+                "{{businessRequestId}}"
+              ],
+              "raw": "{{baseUrl}}/platform/business-requests/{{businessRequestId}}"
+            },
+            "description": "**Permission:** `platform:business-request:read`. Detail with `reviewedBy` and the three document URLs. **Errors:** 404 unknown id."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "pm.test('has documents', () => pm.expect(pm.response.json().documents).to.have.property('panCardFront'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "0f523998-249e-5338-9fb7-f0f319881d2e",
+          "name": "Reject business request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": [
+                "platform",
+                "business-requests",
+                "{{businessRequestId}}",
+                "reject"
+              ],
+              "raw": "{{baseUrl}}/platform/business-requests/{{businessRequestId}}/reject"
+            },
+            "description": "**Permission:** `platform:business-request:review`. Rejects a pending request (approval is **Provision business**). **Errors:** 404 unknown, 409 already reviewed.\n\nPrerequisite: a pending `businessRequestId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"notes\": \"Registration certificate is unreadable. Please resubmit.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "pm.test('rejected', () => pm.expect(pm.response.json().status).to.eql('rejected'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "67224a74-cc1a-55c7-a779-739de6a38e74",
-      "name": "05 Staff management",
+      "name": "06 Staff management",
       "description": "Only platform admins (bootstrap or role admin) can invite staff; the database enforces it too.",
       "item": [
         {
@@ -841,14 +969,8 @@
               }
             ],
             "url": {
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "platform",
-                "users",
-                "invite"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "users", "invite"],
               "raw": "{{baseUrl}}/platform/users/invite"
             },
             "description": "**Permission:** `platform:user:invite`. `role` is admin, manager or support (default support). Emails a single-use link to `/platform/accept-invite?token=...` (7 days); only the token's hash is stored.\n\n**Errors:** 403 not an admin, 409 the email already has a staff account or an open invitation, 429.",
@@ -887,15 +1009,8 @@
               }
             ],
             "url": {
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "platform",
-                "users",
-                "invitations",
-                "accept"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "users", "invitations", "accept"],
               "raw": "{{baseUrl}}/platform/users/invitations/accept"
             },
             "description": "**Prerequisite:** `staffInvitationToken` from the emailed link. Creates the staff account with the invited name and role. Single use; the inviter must still be an active admin.\n\n**Errors:** one generic 400.",
@@ -924,12 +1039,209 @@
               }
             }
           ]
+        },
+        {
+          "id": "9c311400-5a07-5974-9764-f21a2c2e077f",
+          "name": "List staff",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "users"],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "active",
+                  "description": "active, disabled or suspended (optional)"
+                },
+                {
+                  "key": "role",
+                  "value": "support",
+                  "description": "admin, manager or support (optional)"
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "1-100"
+                },
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "description": "nextCursor of the previous page (opaque)"
+                }
+              ],
+              "raw": "{{baseUrl}}/platform/users?status=active&role=support&limit=20&cursor="
+            },
+            "description": "**Permission:** `platform:user:read` (admin). Newest first. Stores the first account as `platformStaffId`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.items.length) pm.collectionVariables.set('platformStaffId', body.items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "2f886ed2-7fd3-5e4b-bdb7-0e0d4dd39d36",
+          "name": "Update staff member",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "users", "{{platformStaffId}}"],
+              "raw": "{{baseUrl}}/platform/users/{{platformStaffId}}"
+            },
+            "description": "**Permission:** `platform:user:update` (admin). At least one of `role` (admin, manager, support) or `status` (active, disabled). Disabling or changing the role ends the account's sessions.\n\n**Errors:** 400 empty or invalid body, 403 yourself, the bootstrap account, or (unless you are the bootstrap account) an admin / granting admin; 404 unknown id.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"manager\",\n  \"status\": \"active\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "pm.test('returns the account', () => pm.expect(pm.response.json()).to.have.property('role'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "86b82203-1cf1-55fb-8496-b96e36fb35cc",
+          "name": "List staff invitations",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "users", "invitations"],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "open",
+                  "description": "open, accepted, revoked or expired (optional)"
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "1-100"
+                },
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "description": "nextCursor of the previous page (opaque)"
+                }
+              ],
+              "raw": "{{baseUrl}}/platform/users/invitations?status=open&limit=20&cursor="
+            },
+            "description": "**Permission:** `platform:invitation:read` (admin). The invitation token is never returned. Stores the first as `platformInvitationId`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.items.length) pm.collectionVariables.set('platformInvitationId', body.items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "56393306-e156-5927-88ca-66a04a082a2c",
+          "name": "Revoke staff invitation",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": [
+                "platform",
+                "users",
+                "invitations",
+                "{{platformInvitationId}}",
+                "revoke"
+              ],
+              "raw": "{{baseUrl}}/platform/users/invitations/{{platformInvitationId}}/revoke"
+            },
+            "description": "**Permission:** `platform:invitation:revoke` (admin). **Errors:** 404 when the invitation is unknown or not open."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "pm.test('confirms', () => pm.expect(pm.response.json().message).to.eql('Invitation revoked'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07 Dashboard",
+      "item": [
+        {
+          "id": "fbd3c4ec-b944-5233-abd5-90eb0c6b5d9f",
+          "name": "Dashboard summary",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "dashboard", "summary"],
+              "raw": "{{baseUrl}}/platform/dashboard/summary"
+            },
+            "description": "**Permission:** `platform:dashboard:read` (every staff role). Counts: businesses (total, active, inactive), pending business requests, branches, terminals by status, staff."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('has the counters', () => { pm.expect(body.businesses.total).to.be.a('number'); pm.expect(body.terminals).to.have.property('revoked'); });"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
     {
       "id": "875280e5-f29e-57ec-bf7e-634d3e6a490a",
-      "name": "06 Sign out",
+      "name": "08 Sign out",
       "description": "Run these last.",
       "item": [
         {
@@ -949,14 +1261,8 @@
               }
             ],
             "url": {
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "platform",
-                "user",
-                "logout"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "user", "logout"],
               "raw": "{{baseUrl}}/platform/user/logout"
             },
             "description": "Public. Revokes the given session (or the cookie for web). Always 204.",
@@ -986,20 +1292,48 @@
           ]
         },
         {
+          "id": "1e04aed5-da57-5f6e-942c-4b18e84d2a46",
+          "name": "Current staff profile (me)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-initial-load",
+                "value": "true",
+                "description": "true (default): include effectivePermissions. false: omit them and skip the permission lookup (the account is still re-checked)."
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "user", "me"],
+              "raw": "{{baseUrl}}/platform/user/me"
+            },
+            "description": "Signed-in staff profile for the platform web client: `{ user, role, status, isBootstrap, effectivePermissions?, session }`. `effectivePermissions` (platform permission keys of the account's current role) only with `x-initial-load: true`. The account is re-read every time, so a disabled account gets 401 even with `false`. No `permissionsVersion`: platform roles are a fixed mapping in code.\n\n**Auth:** platform access token (business tokens: 401). **Errors:** 400 invalid `x-initial-load`; 401; 429 (60/min)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('has the staff profile', () => { pm.expect(body.user.id).to.be.a('string'); pm.expect(body.role).to.be.oneOf(['admin','manager','support']); });",
+                  "pm.test('permissions only on the initial load', () => { if (pm.request.headers.get('x-initial-load') === 'false') pm.expect(body).to.not.have.property('effectivePermissions'); else pm.expect(body.effectivePermissions).to.be.an('array'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "id": "1afed0f9-4538-51c6-b490-7f3101dae6c9",
           "name": "Logout everywhere",
           "request": {
             "method": "POST",
             "header": [],
             "url": {
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "platform",
-                "user",
-                "logout-all"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "user", "logout-all"],
               "raw": "{{baseUrl}}/platform/user/logout-all"
             },
             "description": "Revokes every session of the signed-in staff member: `{ revoked }`."

@@ -3,6 +3,7 @@ import request from 'supertest';
 import { PERMISSION_KEYS } from '../../src/authorization';
 import { createTestApp } from '../common/helpers/create-test-app';
 import {
+  TEST_DEVICE_KEY,
   createBranch,
   createBusinessWithOwner,
   createMembership,
@@ -260,6 +261,7 @@ describe('authorization (real database)', () => {
         .post(`${API}/authentication/login`)
         .set('x-client-type', 'desktop')
         .set('x-terminal-id', terminalId)
+        .set('x-device-key', TEST_DEVICE_KEY)
         .send({ email, password: TEST_PASSWORD })
         .expect(200);
       return { Authorization: `Bearer ${response.body.accessToken}` };
@@ -301,6 +303,7 @@ describe('authorization (real database)', () => {
         .post(`${API}/authentication/login`)
         .set('x-client-type', 'desktop')
         .set('x-terminal-id', seeded.terminalId)
+        .set('x-device-key', TEST_DEVICE_KEY)
         .send({ email: seeded.user.email, password: TEST_PASSWORD })
         .expect(200);
       expect(response.body.effectivePermissions).toEqual([

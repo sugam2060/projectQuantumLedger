@@ -100,6 +100,38 @@ export class AuthenticationRepository {
     });
   }
 
+  /** Hash of the device key bound to an active terminal; null when it has none. */
+  async findTerminalDeviceHash(terminalId: string): Promise<string | null> {
+    return this.database.transactionWithSession({}, async (tx) => {
+      const result = await tx.execute<{ hash: string | null }>(
+        sql`SELECT app.auth_terminal_device_hash(${terminalId}::uuid) AS hash`,
+      );
+      return result.rows[0]?.hash ?? null;
+    });
+  }
+
+  /** Runs `work` in one transaction as the user (RLS applies as that user). */
+  inUserTransaction<T>(
+    userId: string,
+    work: (tx: AuthTransaction) => Promise<T>,
+  ): Promise<T> {
+    return this.database.transactionWithSession({ userId }, work);
+  }
+
+  /** Renames the user's own account; undefined when the row is not writable. */
+  async updateName(tx: AuthTransaction, userId: string, name: string) {
+    const [row] = await tx
+      .update(users)
+      .set({ name, updatedAt: new Date() })
+      .where(eq(users.id, userId))
+      .returning({
+        id: users.id,
+        email: users.emailNormalized,
+        name: users.name,
+      });
+    return row;
+  }
+
   /** Replaces the user's own password hash (legacy rehash, password change). */
   async updatePasswordHash(
     userId: string,
@@ -276,10 +308,20 @@ export class AuthenticationRepository {
     return row;
   }
 
-  async activateTerminal(tx: AuthTransaction, terminalId: string) {
+  async activateTerminal(
+    tx: AuthTransaction,
+    terminalId: string,
+    deviceKeyHash: string,
+  ) {
+    const now = new Date();
     await tx
       .update(terminals)
-      .set({ status: 'active', updatedAt: new Date() })
+      .set({
+        status: 'active',
+        deviceKeyHash,
+        activatedAt: now,
+        updatedAt: now,
+      })
       .where(eq(terminals.id, terminalId));
   }
 

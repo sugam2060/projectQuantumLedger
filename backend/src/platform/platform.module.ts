@@ -6,9 +6,18 @@ import { appConfig } from '../config';
 import { EmailModule } from '../jobs/email';
 import { RedisModule } from '../redis/redis.module';
 import { StorageModule } from '../storage';
+import { BusinessRequestReviewController } from './business-request-review.controller';
+import { BusinessRequestReviewService } from './business-request-review.service';
 import { BusinessRequestsController } from './business-requests.controller';
 import { BusinessRequestsRepository } from './business-requests.repository';
 import { BusinessRequestsService } from './business-requests.service';
+import { PlatformDashboardController } from './platform-dashboard.controller';
+import { PlatformDashboardRepository } from './platform-dashboard.repository';
+import { PlatformDashboardService } from './platform-dashboard.service';
+import { PlatformInvitationsController } from './platform-invitations.controller';
+import { PlatformInvitationsRepository } from './platform-invitations.repository';
+import { PlatformInvitationsService } from './platform-invitations.service';
+import { PlatformStaffService } from './platform-staff.service';
 import { PlatformBusinessesController } from './platform-businesses.controller';
 import { PlatformBusinessesRepository } from './platform-businesses.repository';
 import { PlatformBusinessesService } from './platform-businesses.service';
@@ -16,7 +25,7 @@ import { PlatformUsersController } from './platform-users.controller';
 import { PlatformUsersRepository } from './platform-users.repository';
 import { PlatformUsersService } from './platform-users.service';
 
-/** Fortis-staff side: business provisioning, public business requests, platform users. */
+/** Fortis-staff side: provisioning, business requests, platform users and invitations, dashboard. */
 @Module({
   imports: [
     AuditLogsModule,
@@ -30,6 +39,9 @@ import { PlatformUsersService } from './platform-users.service';
     PlatformBusinessesController,
     BusinessRequestsController,
     PlatformUsersController,
+    PlatformInvitationsController,
+    BusinessRequestReviewController,
+    PlatformDashboardController,
   ],
   providers: [
     PlatformBusinessesRepository,
@@ -38,6 +50,12 @@ import { PlatformUsersService } from './platform-users.service';
     BusinessRequestsService,
     PlatformUsersRepository,
     PlatformUsersService,
+    PlatformStaffService,
+    PlatformInvitationsRepository,
+    PlatformInvitationsService,
+    BusinessRequestReviewService,
+    PlatformDashboardRepository,
+    PlatformDashboardService,
   ],
 })
 export class PlatformModule {}

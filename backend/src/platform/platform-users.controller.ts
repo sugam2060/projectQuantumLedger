@@ -1,4 +1,15 @@
-import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { AuditContext, type AuditRequestContext } from '../audit-logs';
 import {
   StrictThrottle,
   Throttle,
@@ -15,6 +26,10 @@ import type { AuthenticatedUser } from '../common/types';
 import { InvitePlatformUserHeaders } from './decorators/invite-platform-user-headers.decorator';
 import { InvitePlatformUserDto } from './dto/invite-platform-user.dto';
 import { InvitePlatformUserHeadersDto } from './dto/invite-platform-user-headers.dto';
+import { ListPlatformUsersQueryDto } from './dto/list-platform-users-query.dto';
+import { PlatformUserIdParamDto } from './dto/platform-user-id-param.dto';
+import { UpdatePlatformUserDto } from './dto/update-platform-user.dto';
+import { PlatformStaffService } from './platform-staff.service';
 import { PlatformUsersService } from './platform-users.service';
 import { requirePlatformUserId } from './utils/platform-user-id.util';
 
@@ -22,7 +37,35 @@ import { requirePlatformUserId } from './utils/platform-user-id.util';
 @Controller('platform/users')
 @PlatformRoute()
 export class PlatformUsersController {
-  constructor(private readonly platformUsers: PlatformUsersService) {}
+  constructor(
+    private readonly platformUsers: PlatformUsersService,
+    private readonly staff: PlatformStaffService,
+  ) {}
+
+  @Get()
+  @RequiredPlatformPermission(PlatformPermission.PLATFORM_USER_READ)
+  list(
+    @Query() query: ListPlatformUsersQueryDto,
+    @CurrentUser() user: AuthenticatedUser | undefined,
+  ) {
+    return this.staff.list(query, requirePlatformUserId(user));
+  }
+
+  @Patch(':platformUserId')
+  @RequiredPlatformPermission(PlatformPermission.PLATFORM_USER_UPDATE)
+  update(
+    @Param() params: PlatformUserIdParamDto,
+    @Body() body: UpdatePlatformUserDto,
+    @CurrentUser() user: AuthenticatedUser | undefined,
+    @AuditContext() auditContext: AuditRequestContext,
+  ) {
+    return this.staff.update(
+      params.platformUserId,
+      body,
+      requirePlatformUserId(user),
+      auditContext,
+    );
+  }
 
   @Post('invite')
   @HttpCode(HttpStatus.OK)

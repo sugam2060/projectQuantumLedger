@@ -9,9 +9,15 @@ const DEFAULT_PORT = 8000;
 /** Process-level settings: environment, port, API prefix, origins and proxy trust. */
 export const appConfig = registerAs('app', (): AppConfig => {
   const nodeEnv = readString('NODE_ENV') ?? 'development';
-  const frontendBaseUrl = readString('FRONTEND_BASE_URL');
+  const platformFrontendBaseUrl = readString('PLATFORM_FRONTEND_BASE_URL');
+  const businessFrontendBaseUrl = readString('BUSINESS_FRONTEND_BASE_URL');
   const corsOrigins = [
-    ...(frontendBaseUrl ? [new URL(frontendBaseUrl).origin] : []),
+    ...(platformFrontendBaseUrl
+      ? [new URL(platformFrontendBaseUrl).origin]
+      : []),
+    ...(businessFrontendBaseUrl
+      ? [new URL(businessFrontendBaseUrl).origin]
+      : []),
     ...splitList(readString('CORS_ALLOWED_ORIGINS')),
   ];
   return {
@@ -19,7 +25,8 @@ export const appConfig = registerAs('app', (): AppConfig => {
     isProduction: nodeEnv === 'production',
     port: readInt('PORT', DEFAULT_PORT),
     apiPrefix: API_PREFIX,
-    frontendBaseUrl,
+    platformFrontendBaseUrl,
+    businessFrontendBaseUrl,
     corsOrigins: [...new Set(corsOrigins)],
     trustProxy: parseTrustProxy(readString('TRUST_PROXY')),
   };

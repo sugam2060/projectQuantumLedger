@@ -21,11 +21,8 @@ import {
 
 const INVALID_RESET = 'Invalid or expired reset token';
 
-/** Where each kind of account resets its password on the website. */
-const RESET_PATHS: Record<PasswordActorKind, string> = {
-  user: '/reset-password',
-  platform: '/platform/reset-password',
-};
+/** Each kind of account resets its password in its own web client (own origin, same path). */
+const RESET_PATH = '/reset-password';
 
 /**
  * Forgot-password and reset-password for business users and platform users.
@@ -75,14 +72,22 @@ export class PasswordResetService {
     });
     if (!account) return;
 
-    const frontend = this.app.frontendBaseUrl?.replace(/\/+$/, '');
+    const variable =
+      actor === 'platform'
+        ? 'PLATFORM_FRONTEND_BASE_URL'
+        : 'BUSINESS_FRONTEND_BASE_URL';
+    const frontend = (
+      actor === 'platform'
+        ? this.app.platformFrontendBaseUrl
+        : this.app.businessFrontendBaseUrl
+    )?.replace(/\/+$/, '');
     if (!frontend) {
       this.logger.error(
-        'FRONTEND_BASE_URL is not set; password reset email was not sent',
+        `${variable} is not set; password reset email was not sent`,
       );
       return;
     }
-    const resetUrl = `${frontend}${RESET_PATHS[actor]}?token=${encodeURIComponent(token)}`;
+    const resetUrl = `${frontend}${RESET_PATH}?token=${encodeURIComponent(token)}`;
     try {
       await this.email.send({
         id: randomUUID(),
