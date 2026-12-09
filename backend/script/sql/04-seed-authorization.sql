@@ -24,7 +24,6 @@ INSERT INTO "permissions" ("key", "description") VALUES
   ('terminal:read', 'View terminals'),
   ('terminal:activate', 'Activate a terminal with its code'),
   ('terminal:update', 'Edit terminal details'),
-  ('terminal:revoke', 'Deactivate a terminal'),
   ('member:read', 'View members and invitations'),
   ('member:invite', 'Invite members and manage invitations'),
   ('member:update', 'Change a member''s role or branch'),
@@ -34,7 +33,9 @@ INSERT INTO "permissions" ("key", "description") VALUES
   ('role:update', 'Edit custom roles'),
   ('role:delete', 'Delete custom roles'),
   ('override:manage', 'Grant or deny single permissions to a member'),
-  ('audit:read', 'View audit and access logs')
+  ('audit:read', 'View audit and access logs'),
+  ('request:create', 'Request new branches or terminals, pay for them and request revocations'),
+  ('request:read', 'View service requests, their payments and the price list')
 ON CONFLICT ("key") DO UPDATE
   SET "description" = EXCLUDED."description"
   WHERE "permissions"."description" IS DISTINCT FROM EXCLUDED."description";
@@ -76,9 +77,10 @@ INSERT INTO seed_system_grants (role_key, permission_key) VALUES
   ('branch-manager', 'business:read'), ('branch-manager', 'branch:read'),
   ('branch-manager', 'branch:update'), ('branch-manager', 'terminal:read'),
   ('branch-manager', 'terminal:activate'), ('branch-manager', 'terminal:update'),
-  ('branch-manager', 'terminal:revoke'), ('branch-manager', 'member:read'),
+  ('branch-manager', 'member:read'),
   ('branch-manager', 'member:invite'), ('branch-manager', 'member:update'),
   ('branch-manager', 'role:read'), ('branch-manager', 'audit:read'),
+  ('branch-manager', 'request:create'), ('branch-manager', 'request:read'),
   ('cashier', 'business:read'), ('cashier', 'branch:read'),
   ('cashier', 'terminal:read'),
   ('inventory-manager', 'business:read'), ('inventory-manager', 'branch:read'),

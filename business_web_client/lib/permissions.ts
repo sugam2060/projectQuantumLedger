@@ -7,7 +7,6 @@ export const Permission = {
   TERMINAL_READ: "terminal:read",
   TERMINAL_ACTIVATE: "terminal:activate",
   TERMINAL_UPDATE: "terminal:update",
-  TERMINAL_REVOKE: "terminal:revoke",
   MEMBER_READ: "member:read",
   MEMBER_INVITE: "member:invite",
   MEMBER_UPDATE: "member:update",
@@ -18,6 +17,8 @@ export const Permission = {
   ROLE_DELETE: "role:delete",
   OVERRIDE_MANAGE: "override:manage",
   AUDIT_READ: "audit:read",
+  REQUEST_CREATE: "request:create",
+  REQUEST_READ: "request:read",
 } as const;
 
 export type PermissionKey = (typeof Permission)[keyof typeof Permission];

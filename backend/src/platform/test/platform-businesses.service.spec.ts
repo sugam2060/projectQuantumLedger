@@ -105,12 +105,20 @@ describe('PlatformBusinessesService', () => {
     };
     membershipsQuery.from.mockReturnValue(membershipsQuery);
     membershipsQuery.leftJoin.mockReturnValue(membershipsQuery);
+    const countsQuery = {
+      from: jest.fn(),
+      where: jest.fn(),
+      groupBy: jest.fn().mockResolvedValue([]),
+    };
+    countsQuery.from.mockReturnValue(countsQuery);
+    countsQuery.where.mockReturnValue(countsQuery);
     const tx = {
       select: jest
         .fn()
         .mockReturnValueOnce(businessQuery)
         .mockReturnValueOnce(branchesQuery)
-        .mockReturnValueOnce(membershipsQuery),
+        .mockReturnValueOnce(membershipsQuery)
+        .mockReturnValueOnce(countsQuery),
     };
     database.transactionWithSession.mockImplementation(
       async (_session: unknown, callback: (transaction: unknown) => unknown) =>
@@ -121,7 +129,20 @@ describe('PlatformBusinessesService', () => {
       service.getBusinessDetails('business-id', 'platform-user-id'),
     ).resolves.toEqual({
       business: businessRow,
-      branches: branchRows,
+      branches: [
+        {
+          id: 'branch-id',
+          isActive: false,
+          managerName: null,
+          terminalCounts: {
+            total: 0,
+            active: 0,
+            inactive: 0,
+            maintenance: 0,
+            revoked: 0,
+          },
+        },
+      ],
       memberships: membershipRows,
     });
     expect(auditLogs.insertPlatformEvent).not.toHaveBeenCalled();
@@ -146,13 +167,25 @@ describe('PlatformBusinessesService', () => {
     query.from.mockReturnValue(query);
     query.orderBy.mockReturnValue(query);
     query.limit.mockReturnValue(query);
+    const groupedQuery = () => {
+      const grouped = {
+        from: jest.fn(),
+        where: jest.fn(),
+        groupBy: jest.fn().mockResolvedValue([]),
+      };
+      grouped.from.mockReturnValue(grouped);
+      grouped.where.mockReturnValue(grouped);
+      return grouped;
+    };
     const tx = {
       select: jest
         .fn()
         .mockReturnValueOnce({
           from: jest.fn().mockResolvedValue([{ total: 2 }]),
         })
-        .mockReturnValueOnce(query),
+        .mockReturnValueOnce(query)
+        .mockReturnValueOnce(groupedQuery())
+        .mockReturnValueOnce(groupedQuery()),
     };
     database.transactionWithSession.mockImplementation(
       async (_session: unknown, callback: (transaction: unknown) => unknown) =>
@@ -162,7 +195,17 @@ describe('PlatformBusinessesService', () => {
     await expect(
       service.listBusinesses({ page: 2, limit: 2 }, 'platform-user-id'),
     ).resolves.toEqual({
-      data: rows,
+      data: rows.map((row) => ({
+        ...row,
+        branchCount: 0,
+        terminalCounts: {
+          total: 0,
+          active: 0,
+          inactive: 0,
+          maintenance: 0,
+          revoked: 0,
+        },
+      })),
       pagination: { page: 2, limit: 2, total: 2, totalPages: 1 },
     });
     expect(database.transactionWithSession).toHaveBeenCalledWith(

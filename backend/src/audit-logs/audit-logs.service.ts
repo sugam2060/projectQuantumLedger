@@ -3,12 +3,14 @@ import {
   ForbiddenException,
   Injectable,
   Logger,
+  NotFoundException,
 } from '@nestjs/common';
 import { PERMISSION_DENIED } from '../authorization';
 import { decodeKeysetCursor, pageOf } from '../common/utils/keyset-cursor.util';
 import type { RequestSession } from '../database/database.types';
 import { AuditLogsRepository } from './audit-logs.repository';
 import type { ListAuditLogsQueryDto } from './dto/list-audit-logs-query.dto';
+import type { ListPlatformBusinessAuditLogsQueryDto } from './dto/list-platform-business-audit-logs-query.dto';
 import type {
   AuditTransaction,
   PlatformAuditEvent,
@@ -95,5 +97,49 @@ export class AuditLogsService {
       },
     );
     return pageOf(rows, query.limit, scope);
+  }
+
+  /** A page of everything recorded about a business, for platform staff (platform:audit:read was checked by the guard). */
+  async listForPlatformBusiness(
+    platformUserId: string,
+    businessId: string,
+    query: ListPlatformBusinessAuditLogsQueryDto,
+  ) {
+    const from = query.from ? new Date(query.from) : null;
+    const to = query.to ? new Date(query.to) : null;
+    if (from && to && from.getTime() > to.getTime()) {
+      throw new BadRequestException('"from" must not be after "to"');
+    }
+    const scope = {
+      list: 'platform-business-audit-logs',
+      businessId,
+      branchId: query.branchId ?? null,
+      terminalId: query.terminalId ?? null,
+      action: query.action ?? null,
+      from: from?.toISOString() ?? null,
+      to: to?.toISOString() ?? null,
+    };
+    const cursor = query.cursor
+      ? decodeKeysetCursor(query.cursor, scope)
+      : null;
+    const rows = await this.repository.listForPlatformBusiness(platformUserId, {
+      businessId,
+      branchId: query.branchId,
+      terminalId: query.terminalId,
+      action: query.action,
+      from,
+      to,
+      cursor,
+      limit: query.limit,
+    });
+    if (!rows) throw new NotFoundException('Business was not found');
+    const page = pageOf(rows, query.limit, scope);
+    return {
+      items: page.items.map((row) => ({
+        ...row,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      nextCursor: page.nextCursor,
+    };
   }
 }

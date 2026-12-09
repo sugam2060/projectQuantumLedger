@@ -6,7 +6,7 @@ import { verifySession } from "@/lib/auth/dal";
 import { REFRESH_PATH } from "@/lib/auth/constants";
 
 type PlatformRequestInit = {
-  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   headers?: Record<string, string>;
   /** Where the user returns after a silent session refresh. */

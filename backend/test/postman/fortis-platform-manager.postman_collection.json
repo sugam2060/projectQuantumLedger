@@ -156,6 +156,12 @@
       "value": "",
       "type": "string",
       "description": "Set by List staff invitations; target of Revoke"
+    },
+    {
+      "key": "serviceRequestId",
+      "value": "",
+      "type": "string",
+      "description": "Service request id"
     }
   ],
   "item": [
@@ -648,41 +654,65 @@
           ]
         },
         {
-          "id": "0568d79a-2bd9-5406-97d1-cd02f43bf6a1",
-          "name": "Create branch",
+          "id": "a655028e-891a-482b-9824-2430a2259aed",
+          "name": "List business audit logs",
           "request": {
-            "method": "POST",
+            "method": "GET",
             "header": [
               {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
                 "key": "x-client-type",
-                "value": "web",
-                "description": "Must be web."
-              },
-              {
-                "key": "idempotency-key",
-                "value": "{{$guid}}",
-                "description": "Required."
+                "value": "{{clientType}}",
+                "description": "web, desktop or mobile."
               }
             ],
             "url": {
               "host": ["{{baseUrl}}"],
-              "path": ["platform", "businesses", "{{businessId}}", "branches"],
-              "raw": "{{baseUrl}}/platform/businesses/{{businessId}}/branches"
-            },
-            "description": "**Permission:** `platform:branch:create`. Creates a branch with its terminals (each gets an activation code) and emails the active owner. `terminals` is optional (one inactive terminal by default; up to 50).\n\n**Errors:** 403, 404 unknown business, 409 duplicate code or idempotency conflict, 422.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"Postman Branch {{$timestamp}}\",\n  \"code\": \"PM{{$randomInt}}\",\n  \"address\": \"Main Road, Kathmandu\",\n  \"contactNumber\": \"+977-1-5550101\",\n  \"terminals\": [\n    {\n      \"name\": \"Front Counter\"\n    }\n  ]\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+              "path": [
+                "platform",
+                "businesses",
+                "{{businessId}}",
+                "audit-logs"
+              ],
+              "query": [
+                {
+                  "key": "branchId",
+                  "value": "{{branchId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "terminalId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "action",
+                  "value": "branch.created",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "2026-01-01T00:00:00Z",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2027-01-01T00:00:00Z",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "disabled": true
+                },
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "disabled": true
                 }
-              }
-            }
+              ],
+              "raw": "{{baseUrl}}/platform/businesses/{{businessId}}/audit-logs"
+            },
+            "description": "**Permission:** `platform:audit:read` (every staff role). Platform and access logs of one business, newest first, with keyset `nextCursor`. Optional filters: branchId, terminalId, action, from, to, limit, cursor. **Errors:** 400 (bad filter or cursor from other filters), 403, 404 unknown business."
           },
           "event": [
             {
@@ -690,10 +720,9 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('responds 201', () => pm.response.to.have.status(201));",
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
-                  "pm.collectionVariables.set('branchId', body.branch.id);",
-                  "pm.test('created terminals', () => pm.expect(body.terminals).to.be.an('array').that.is.not.empty);"
+                  "pm.test('returns items and nextCursor', () => { pm.expect(body.items).to.be.an('array'); pm.expect(body).to.have.property('nextCursor'); });"
                 ]
               }
             }
@@ -1200,6 +1229,239 @@
                 "exec": [
                   "pm.test('responds 200', () => pm.response.to.have.status(200));",
                   "pm.test('confirms', () => pm.expect(pm.response.json().message).to.eql('Invitation revoked'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "09 Service requests and pricing",
+      "description": "Prerequisites: signed in as platform staff. Branches and terminals are provisioned only from paid service requests (manager or admin); revocations only from approved requests. `serviceRequestId` comes from the list.",
+      "item": [
+        {
+          "id": "c6ebf079-bebc-5b2b-b320-e3fdce72f5dd",
+          "name": "List service requests",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "service-requests"],
+              "raw": "{{baseUrl}}/platform/service-requests?limit=20",
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "**Platform permission:** `platform:service-request:read`. Keyset pagination; filters `kind`, `status`, `paid` (true/false)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "pm.test('has items', () => pm.expect(pm.response.json().items).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "010f8180-6e3c-54f8-936e-cee6c44488f3",
+          "name": "Get service request",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "service-requests", "{{serviceRequestId}}"],
+              "raw": "{{baseUrl}}/platform/service-requests/{{serviceRequestId}}"
+            },
+            "description": "**Platform permission:** `platform:service-request:read`. **Errors:** 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "f33d70b3-dbef-5456-a6c6-3776aa5d11a2",
+          "name": "Provision paid request",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": [
+                "platform",
+                "service-requests",
+                "{{serviceRequestId}}",
+                "provision"
+              ],
+              "raw": "{{baseUrl}}/platform/service-requests/{{serviceRequestId}}/provision"
+            },
+            "description": "**Platform permission:** `platform:service-request:review` plus the create permission of the kind. Creates the branch and/or terminals once; repeating returns the same result. **Errors:** 402 not paid, 409 wrong state."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "pm.test('provisioned', () => pm.expect(pm.response.json().status).to.eql('provisioned'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "5d429e97-86d4-5f9e-a89d-6a1b39fb6492",
+          "name": "Approve revocation",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": [
+                "platform",
+                "service-requests",
+                "{{serviceRequestId}}",
+                "approve-revoke"
+              ],
+              "raw": "{{baseUrl}}/platform/service-requests/{{serviceRequestId}}/approve-revoke"
+            },
+            "description": "**Platform permission:** `platform:service-request:review`. Revokes the terminal, or deactivates the branch with all its terminals. Repeating is safe. **Errors:** 409 not a revoke request or target gone."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "pm.test('completed', () => pm.expect(pm.response.json().status).to.eql('completed'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "34f7e956-aeb0-5d38-91ea-969355f029c0",
+          "name": "Reject request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": [
+                "platform",
+                "service-requests",
+                "{{serviceRequestId}}",
+                "reject"
+              ],
+              "raw": "{{baseUrl}}/platform/service-requests/{{serviceRequestId}}/reject"
+            },
+            "description": "**Platform permission:** `platform:service-request:review`. Notes 3 to 1000 characters. A paid request that is rejected needs a manual refund (recorded in the audit log). **Errors:** 409 already provisioned or finished.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"notes\": \"Duplicate of an earlier request\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "d307b083-af4c-50b2-8db1-913650cfb09c",
+          "name": "Get price list",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "pricing"],
+              "raw": "{{baseUrl}}/platform/pricing"
+            },
+            "description": "**Platform permission:** `platform:pricing:read`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "fc3339ea-c7b3-518a-8d49-0dcf50d14381",
+          "name": "Update prices",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "pricing"],
+              "raw": "{{baseUrl}}/platform/pricing"
+            },
+            "description": "**Platform permission:** `platform:pricing:manage` (admin). Amounts in paisa; applies to new requests only (existing requests keep their snapshot).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"item\": \"branch\",\n      \"amountPaisa\": 500000\n    },\n    {\n      \"item\": \"terminal\",\n      \"amountPaisa\": 150000\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));"
                 ]
               }
             }

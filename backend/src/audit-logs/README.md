@@ -9,7 +9,7 @@ Append-only security and access history.
 
 ## Read route
 
-`GET /businesses/:businessId/audit-logs` (`audit:read`, business-wide), served by `audit-logs.controller.ts`. It reads `access_logs` for that business, newest first, with `eventType`, `userId`, `terminalId`, `from`, `to`, `limit` and `cursor` filters (keyset on `created_at, id`; index `access_logs_business_created_idx`). RLS applies as the caller. `audit_logs` (POS data mutations) is not written by anything yet and is not exposed.
+`GET /businesses/:businessId/audit-logs` (`audit:read`, business-wide), served by `audit-logs.controller.ts`. It reads `access_logs` for that business, newest first, with `eventType`, `userId`, `terminalId`, `from`, `to`, `limit` and `cursor` filters (keyset on `created_at, id`; index `access_logs_business_created_idx`). RLS applies as the caller. Platform staff read a business's combined trail with `GET /platform/businesses/:businessId/audit-logs` (`platform:audit:read`, route in `src/platform/platform-audit-logs.controller.ts`): `platform_audit_logs` (by `business_id`; branch/terminal through `metadata.branchId`/`initialBranchId`/`terminalIds`) unioned with `access_logs`, one normalised shape, keyset on `created_at, id` (index `platform_audit_logs_business_created_idx`). `audit_logs` (POS data mutations) is not written by anything yet and is not exposed.
 
 ## Rules
 

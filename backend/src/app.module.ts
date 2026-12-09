@@ -23,6 +23,7 @@ import { HealthModule } from './health';
 import { QueueModule } from './jobs';
 import { PlatformModule } from './platform/platform.module';
 import { RedisModule } from './redis/redis.module';
+import { ServiceRequestsModule } from './service-requests';
 
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { RedisModule } from './redis/redis.module';
     AuthorizationModule,
     PlatformModule,
     BusinessesModule,
+    ServiceRequestsModule,
     HealthModule,
   ],
   controllers: [AppController],

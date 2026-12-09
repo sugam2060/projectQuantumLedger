@@ -181,6 +181,11 @@
   },
   {
     "method": "GET",
+    "path": "/businesses/:businessId/pricing",
+    "public": false
+  },
+  {
+    "method": "GET",
     "path": "/businesses/:businessId/roles",
     "public": false
   },
@@ -206,6 +211,36 @@
   },
   {
     "method": "GET",
+    "path": "/businesses/:businessId/service-requests",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/businesses/:businessId/service-requests",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/businesses/:businessId/service-requests/:requestId",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/businesses/:businessId/service-requests/:requestId/cancel",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/businesses/:businessId/service-requests/:requestId/payments",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/businesses/:businessId/service-requests/:requestId/payments/:paymentId/verify",
+    "public": false
+  },
+  {
+    "method": "GET",
     "path": "/businesses/:businessId/terminals",
     "public": false
   },
@@ -217,11 +252,6 @@
   {
     "method": "POST",
     "path": "/businesses/:businessId/terminals/:terminalId/reset-activation",
-    "public": false
-  },
-  {
-    "method": "POST",
-    "path": "/businesses/:businessId/terminals/:terminalId/revoke",
     "public": false
   },
   {
@@ -290,8 +320,8 @@
     "public": false
   },
   {
-    "method": "POST",
-    "path": "/platform/businesses/:businessId/branches",
+    "method": "GET",
+    "path": "/platform/businesses/:businessId/audit-logs",
     "public": false
   },
   {
@@ -307,6 +337,41 @@
   {
     "method": "GET",
     "path": "/platform/dashboard/summary",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/platform/pricing",
+    "public": false
+  },
+  {
+    "method": "PUT",
+    "path": "/platform/pricing",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/platform/service-requests",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/platform/service-requests/:id",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/platform/service-requests/:id/approve-revoke",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/platform/service-requests/:id/provision",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/platform/service-requests/:id/reject",
     "public": false
   },
   {

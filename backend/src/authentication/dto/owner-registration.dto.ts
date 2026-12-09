@@ -29,12 +29,4 @@ export class OwnerRegistrationDto {
 
   @IsUUID()
   businessId!: string;
-
-  @IsUUID()
-  branchId!: string;
-
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(64)
-  terminalCode!: string;
 }

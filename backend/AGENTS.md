@@ -66,12 +66,13 @@ src/<feature>/
   README.md                 endpoints, rules, gotchas, tests
 ```
 
-Current features: `authentication/`, `audit-logs/`, `authorization/`, `businesses/`, `health/`, `platform/`.
+Current features: `authentication/`, `audit-logs/`, `authorization/`, `businesses/`, `health/`, `payments/`, `platform/`, `service-requests/`.
+`payments/` is standalone (provider adapters, opaque `referenceId`, no knowledge of branches or requests); `service-requests/` imports it and owns pricing, request rules and provisioning. Businesses cannot create or revoke branches/terminals directly: they file a paid service request and Fortis staff provision or approve it.
 Cross-cutting and infra folders:
 
 - `common/`: framework pieces used by 2+ features (`decorators/`, `dto/`, `guards/`, `types/`, `utils/`; e.g. `KeysetPageQueryDto` and `keyset-cursor.util.ts` for list routes). No business rules, no SQL, no imports from feature folders.
 - `config/`: one `registerAs` file per concern + `types/` + `env.validation.ts`. The only place that reads `process.env` (besides `script/`).
-- `database/`: pool provider, `DatabaseService`, Drizzle schemas grouped by domain in `schemas/{auth,business,audit}/`, one table per file.
+- `database/`: pool provider, `DatabaseService`, Drizzle schemas grouped by domain in `schemas/{auth,business,audit,payments}/`, one table per file.
 - `redis/`, `storage/`: infra modules (Redis client, object storage).
 - `jobs/`: BullMQ queue module (`queue.module.ts`, Redis-backed) and background jobs (`email/`).
 - `types/`: app-wide shared types.
@@ -180,8 +181,10 @@ wrong. Mark public routes (`@Public()`) with `@ApiSecurity([])` when documenting
 ## Env
 
 See `.env.example`. Required: `DATABASE_URL`, `DATABASE_MIGRATION_URL`, `FORTIS_APP_DB_PASSWORD`, `JWT_ACCESS_SECRET`,
-`REDIS_URL`, `PLATFORM_FRONTEND_BASE_URL`, `BUSINESS_FRONTEND_BASE_URL`, `CLOUDINARY_*`, `MAIL_*`, `NODE_ENV`. Everything else is optional with the default shown
-(commented out) there. Config is read only in `src/config/` (and `script/`). Never commit secrets.
+`REDIS_URL`, `PLATFORM_FRONTEND_BASE_URL`, `BUSINESS_FRONTEND_BASE_URL`, `CLOUDINARY_*`, `MAIL_*`, `NODE_ENV`. Everything else is optional with a default; `src/config/env.validation.ts` lists every variable and
+`.env.example` shows only the ones you are likely to change (commented out). Payments (`src/config/payment.config.ts`): `PAYMENT_RETURN_BASE_URL` (needed to start a payment), `PAYMENT_REQUEST_TIMEOUT_MS`,
+`ESEWA_MERCHANT_CODE|SECRET_KEY|BASE_URL|STATUS_BASE_URL`, `KHALTI_SECRET_KEY|BASE_URL`, `FONEPAY_MERCHANT_CODE|SECRET_KEY|BASE_URL`; a provider without credentials answers 503,
+sandbox URLs are defaults outside production only. Config is read only in `src/config/` (and `script/`). Never commit secrets.
 
 ## Done When
 

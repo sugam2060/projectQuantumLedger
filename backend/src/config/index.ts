@@ -2,6 +2,7 @@ export { appConfig, API_PREFIX } from './app.config';
 export { authConfig } from './auth.config';
 export { databaseConfig } from './database.config';
 export { mailConfig } from './mail.config';
+export { paymentConfig } from './payment.config';
 export { redisConfig } from './redis.config';
 export { storageConfig } from './storage.config';
 export { throttleConfig } from './throttle.config';

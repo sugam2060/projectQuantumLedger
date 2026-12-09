@@ -64,14 +64,15 @@ No secrets live in this app. Cookies are written by the app itself.
 app/(auth)/            public pages: sign-in, reset-password, request-business, register-owner, invitations/accept
 app/auth/              refresh and sign-out (session plumbing, not in the (auth) group on purpose)
 app/(app)/             signed-in shell: overview, team (+invitations, roles, members/[userId]), branches, terminals,
-                       audit-log, settings, account. Each feature has page.tsx + actions.ts (Server Actions)
+                       requests (+[requestId]), payments/[provider]/return, audit-log, settings, account.
+                       Each feature has page.tsx + actions.ts (Server Actions)
 proxy.ts               optimistic redirect gate only
 lib/auth/              constants, jwt, session (cookies), dal (verifySession), context (getAppContext), actions
 lib/                   permissions, nav, action (runAction), action-client (unwrap), safe, forbidden, format
 stores/                session-store (Zustand vanilla store + syncMe)
 components/providers/  SessionProvider
 api/                   server-only backend calls (client, authed, session, auth, me, businesses, team, terminals,
-                       audit-logs, profile)
+                       audit-logs, profile, requests)
 ```
 
 ## Auth and cookies
@@ -113,11 +114,38 @@ api/                   server-only backend calls (client, authed, session, auth,
 - Business PATCH (settings): `Idempotency-Key` is reused only after an unknown outcome (network error or 5xx) with an
   identical payload; otherwise a fresh UUID. Only changed fields plus `reason` are sent, as multipart.
 
+## Requests and payments
+
+- Branches and terminals are no longer created or revoked directly. The owner files a **service request**
+  (`POST /businesses/:id/service-requests`: `branch_create`, `terminal_create`, `terminal_revoke`, `branch_revoke`),
+  pays for it, and the Fortis team reviews it before anything is provisioned. Permissions: `request:create`
+  (create, cancel, pay, revocation buttons) and `request:read` (nav item, list, detail). `terminal:revoke` and
+  `POST .../terminals/:id/revoke` no longer exist; the terminals menu has "Request revocation" instead, and the
+  branch detail page has "Request branch revocation". Maintenance toggle (`PATCH` status) is unchanged.
+- Routes: `/requests` (kind/status filters in the URL, keyset `cursor` paging), `/requests/[requestId]` (payload
+  summary, NPR amount from paisa via `formatNpr`, Pay and Cancel while `awaiting_payment`, review note),
+  `/payments/[provider]/return`. Request dialogs show a live total from `GET /businesses/:id/pricing`
+  (`usePricing`, TanStack Query); the backend computes the real amount.
+- The POSTs that create or start a payment (create request, initiate payment) send an `Idempotency-Key` chosen in
+  the browser by `hooks/useIdempotencyKey.ts` (reused only after a network error or 5xx with the same payload).
+  Payment verify sends none: the backend verifies idempotently and its header validation rejects the extra header.
+- Pay flow: provider chooser (eSewa, Khalti, Fonepay radio cards) -> `initiatePaymentAction` -> the response is
+  checked server-side (http(s) URL, string fields) -> `lib/payment-redirect.ts` does `location.assign` for GET or
+  submits a hidden form for POST. The provider sends the user back to
+  `PAYMENT_RETURN_BASE_URL/payments/<provider>/return?requestId=&paymentId=&...`. The return page reads
+  `searchParams` inside Suspense, forwards ALL query params to `verifyPaymentAction`, and renders verified, pending
+  or failed from the verify response only. Provider params are never shown or trusted as proof of payment. A
+  pending result offers "Check again" (new idempotency key).
+- `POST /authentication/register-owner` takes `name, email, password, redeemCode, businessId` only (no branch or
+  terminal fields, no `initial*` in the response). The sign-in card links to `/register-owner`; deep link
+  `?businessId=&code=&email=`.
+
 ## Known limits
 
 - `serverActions.bodySizeLimit` is `32mb` in `next.config.ts` (three 10 MB uploads in request-business).
 - All browser traffic reaches the API through the Next server. `X-Forwarded-For` is forwarded, but the backend only
   honours it when `TRUST_PROXY` is set; otherwise per-IP rate limits see the Next server's address.
+- Not verified against a running backend yet: the requests and payment contract was coded from the agreed spec only.
 - Terminals are device-bound: the web client offers "Reset activation" (`terminal:update`, active/maintenance only). The
   activate response carries a one-time `deviceKey`; `api/terminals.ts` drops it server-side, so it never reaches the
   browser. Activation really belongs to the desktop device.

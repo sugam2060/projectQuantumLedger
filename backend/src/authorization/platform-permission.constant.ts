@@ -15,6 +15,12 @@ export const PlatformPermission = {
   BUSINESS_REQUEST_READ: 'platform:business-request:read',
   BUSINESS_REQUEST_REVIEW: 'platform:business-request:review',
   DASHBOARD_READ: 'platform:dashboard:read',
+  AUDIT_READ: 'platform:audit:read',
+  TERMINAL_CREATE: 'platform:terminal:create',
+  REQUEST_READ: 'platform:service-request:read',
+  REQUEST_REVIEW: 'platform:service-request:review',
+  PRICING_READ: 'platform:pricing:read',
+  PRICING_MANAGE: 'platform:pricing:manage',
 } as const;
 
 export type PlatformPermissionKey =
@@ -33,13 +39,21 @@ export const PLATFORM_ROLE_PERMISSIONS: Record<
     PlatformPermission.BUSINESS_READ,
     PlatformPermission.BUSINESS_PROVISION,
     PlatformPermission.BRANCH_CREATE,
+    PlatformPermission.TERMINAL_CREATE,
     PlatformPermission.BUSINESS_REQUEST_READ,
     PlatformPermission.BUSINESS_REQUEST_REVIEW,
     PlatformPermission.DASHBOARD_READ,
+    PlatformPermission.AUDIT_READ,
+    PlatformPermission.REQUEST_READ,
+    PlatformPermission.REQUEST_REVIEW,
+    PlatformPermission.PRICING_READ,
   ],
   support: [
     PlatformPermission.BUSINESS_READ,
     PlatformPermission.BUSINESS_REQUEST_READ,
     PlatformPermission.DASHBOARD_READ,
+    PlatformPermission.AUDIT_READ,
+    PlatformPermission.REQUEST_READ,
+    PlatformPermission.PRICING_READ,
   ],
 };

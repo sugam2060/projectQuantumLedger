@@ -1,0 +1,1 @@
+CREATE INDEX "platform_audit_logs_business_created_idx" ON "platform_audit_logs" USING btree ("business_id","created_at" DESC NULLS LAST,"id" DESC NULLS LAST);

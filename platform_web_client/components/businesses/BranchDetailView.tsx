@@ -13,6 +13,7 @@ const TERMINAL_BADGE: Record<TerminalStatus, { label: string; variant: "success"
   active: { label: "Active", variant: "success" },
   inactive: { label: "Not activated", variant: "neutral" },
   maintenance: { label: "Maintenance", variant: "warning" },
+  revoked: { label: "Revoked", variant: "neutral" },
 };
 
 function Count({ label, value }: { label: string; value: number }) {

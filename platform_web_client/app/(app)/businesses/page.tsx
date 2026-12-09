@@ -11,7 +11,7 @@ export default function BusinessesPage({ searchParams }: PageProps<"/businesses"
     <>
       <PageHeader
         title="Businesses"
-        subtitle="Every organization on the platform, plus the requests waiting for review."
+        subtitle="Inspect all active and requested businesses, branch/terminal counts, and export business logs."
       />
       <main className="flex flex-1 flex-col gap-gutter-lg p-gutter-lg">
         <Suspense fallback={<TableSkeleton />}>

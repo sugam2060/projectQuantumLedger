@@ -1,6 +1,7 @@
 import type { IconType } from "react-icons";
 import {
   MdOutlineAnalytics,
+  MdOutlineAssignment,
   MdOutlineCreditCard,
   MdOutlineDomain,
   MdOutlineGroup,
@@ -33,7 +34,18 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: MdOutlineGroup,
     permission: PlatformPermission.PLATFORM_USER_READ,
   },
-  { label: "Subscription", href: "/subscription", icon: MdOutlineCreditCard, comingSoon: true },
+  {
+    label: "Requests",
+    href: "/requests",
+    icon: MdOutlineAssignment,
+    permission: PlatformPermission.REQUEST_READ,
+  },
+  {
+    label: "Pricing",
+    href: "/pricing",
+    icon: MdOutlineCreditCard,
+    permission: PlatformPermission.PRICING_READ,
+  },
   { label: "Logs", href: "/logs", icon: MdOutlineTerminal, comingSoon: true },
   { label: "Analytics", href: "/analytics", icon: MdOutlineAnalytics, comingSoon: true },
 ];

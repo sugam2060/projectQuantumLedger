@@ -67,9 +67,12 @@ describe('PlatformAuthenticationService.getCurrentStaff', () => {
       status: 'active',
       isBootstrap: false,
       effectivePermissions: [
+        'platform:audit:read',
         'platform:business-request:read',
         'platform:business:read',
         'platform:dashboard:read',
+        'platform:pricing:read',
+        'platform:service-request:read',
       ],
       session: {
         issuedAt: new Date((NOW - 60) * 1000).toISOString(),

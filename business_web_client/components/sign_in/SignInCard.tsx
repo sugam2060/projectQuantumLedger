@@ -14,7 +14,8 @@ export function SignInCard() {
 
       <SignInForm />
 
-      <footer className="flex items-center justify-between gap-gutter-sm border-t border-light-outline-variant pt-gutter-md">
+      <footer className="flex flex-col gap-gutter-sm border-t border-light-outline-variant pt-gutter-md">
+        <div className="flex items-center justify-between gap-gutter-sm">
         <span className="font-body text-body-sm text-light-on-surface-variant">New organization?</span>
         <Link
           href="/request-business"
@@ -23,6 +24,17 @@ export function SignInCard() {
           <span>Request business creation</span>
           <MdOutlineArrowForward aria-hidden="true" className="size-4" />
         </Link>
+        </div>
+        <div className="flex items-center justify-between gap-gutter-sm">
+          <span className="font-body text-body-sm text-light-on-surface-variant">Have a redeem code?</span>
+          <Link
+            href="/register-owner"
+            className="inline-flex items-center gap-1 rounded-sm font-label text-label-md text-light-secondary hover:text-light-primary hover:underline"
+          >
+            <span>Register as owner</span>
+            <MdOutlineArrowForward aria-hidden="true" className="size-4" />
+          </Link>
+        </div>
       </footer>
     </article>
   );

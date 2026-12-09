@@ -1,5 +1,13 @@
 import type { Pagination } from "@/types/shared/api";
 
+export type TerminalCounts = {
+  total: number;
+  active: number;
+  inactive: number;
+  maintenance: number;
+  revoked: number;
+};
+
 export type BusinessSummary = {
   id: string;
   legalName: string;
@@ -9,6 +17,10 @@ export type BusinessSummary = {
   primaryContactEmail: string | null;
   createdAt: string;
   updatedAt: string;
+  city?: string | null;
+  country?: string | null;
+  branchCount?: number;
+  terminalCounts?: TerminalCounts;
 };
 
 export type BusinessListResponse = {
@@ -39,6 +51,8 @@ export type BranchSummary = {
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
+  managerName?: string | null;
+  terminalCounts?: TerminalCounts;
 };
 
 export type MembershipSummary = {
@@ -58,7 +72,7 @@ export type BusinessDetailResponse = {
   memberships: MembershipSummary[];
 };
 
-export type TerminalStatus = "active" | "inactive" | "maintenance";
+export type TerminalStatus = "active" | "inactive" | "maintenance" | "revoked";
 
 export type TerminalSummary = {
   id: string;
@@ -66,6 +80,7 @@ export type TerminalSummary = {
   status: TerminalStatus;
   /** Present on the platform branch read; treat as sensitive and never log it. */
   terminalCode?: string;
+  lastActiveAt?: string | null;
 };
 
 export type BranchEmployee = {
@@ -89,9 +104,4 @@ export type ProvisionBusinessResponse = {
   message: string;
   businessId: string;
   ownerActivationInvitationStatus: string;
-};
-
-export type CreateBranchResponse = {
-  branch: { id: string; name: string };
-  terminals: { id: string; name: string; terminalCode: string }[];
 };

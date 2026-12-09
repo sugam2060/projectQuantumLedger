@@ -15,18 +15,25 @@ import {
 } from '../common/utils/postgres-error.util';
 import { RedisService } from '../redis/redis.service';
 import { EmailProducer, type MailJob } from '../jobs/email';
-import type { CreateBusinessBranchDto } from './dto/create-business-branch.dto';
 import type { ProvisionBusinessDto } from './dto/provision-business.dto';
-import { PlatformBusinessesRepository } from './platform-businesses.repository';
+import {
+  EMPTY_TERMINAL_COUNTS,
+  PlatformBusinessesRepository,
+} from './platform-businesses.repository';
+import type { PlatformTransaction } from './types';
 
 const PROVISION_OPERATION = 'platform.businesses.create';
-const CREATE_BRANCH_OPERATION = 'platform.businesses.create_branch';
+const BRANCH_MANAGER_ROLE = 'branch-manager';
 const IDEMPOTENCY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const IDEMPOTENCY_TTL_SECONDS = IDEMPOTENCY_TTL_MS / 1000;
 const IDEMPOTENCY_LOCK_TTL_SECONDS = 5 * 60;
 const REDEMPTION_TTL_MS = 24 * 60 * 60 * 1000;
 
-/** Platform-staff operations on businesses: read, list, provision, add branches. */
+/**
+ * Platform-staff operations on businesses: read, list, provision. Branches and
+ * terminals are created only by the `*InTransaction` methods, which the service
+ * request provisioning calls after a request was paid.
+ */
 @Injectable()
 export class PlatformBusinessesService {
   private readonly logger = new Logger(PlatformBusinessesService.name);
@@ -54,9 +61,32 @@ export class PlatformBusinessesService {
         businessId,
       );
 
+      const countsByBranch = await this.repository.countTerminalsByBranch(
+        tx,
+        businessId,
+      );
+      const managerByBranch = new Map<string, string>();
+      for (const membership of membershipRows) {
+        const name = membership.user?.name;
+        if (
+          membership.isActive &&
+          membership.branchId &&
+          membership.role?.name === BRANCH_MANAGER_ROLE &&
+          name &&
+          !managerByBranch.has(membership.branchId)
+        ) {
+          managerByBranch.set(membership.branchId, name);
+        }
+      }
+
       return {
         business: businessRow,
-        branches: businessBranches,
+        branches: businessBranches.map((branch) => ({
+          ...branch,
+          managerName: managerByBranch.get(branch.id) ?? null,
+          terminalCounts:
+            countsByBranch.get(branch.id) ?? EMPTY_TERMINAL_COUNTS,
+        })),
         memberships: membershipRows,
       };
     });
@@ -99,6 +129,9 @@ export class PlatformBusinessesService {
         maintenance: branchTerminals.filter(
           (terminal) => terminal.status === 'maintenance',
         ).length,
+        revoked: branchTerminals.filter(
+          (terminal) => terminal.status === 'revoked',
+        ).length,
       };
 
       return {
@@ -123,8 +156,22 @@ export class PlatformBusinessesService {
         offset: (pagination.page - 1) * pagination.limit,
       });
 
+      const ids = rows.map((row) => row.id);
+      const branchCounts = await this.repository.countBranchesByBusiness(
+        tx,
+        ids,
+      );
+      const terminalCounts = await this.repository.countTerminalsByBusiness(
+        tx,
+        ids,
+      );
+
       return {
-        data: rows,
+        data: rows.map((row) => ({
+          ...row,
+          branchCount: branchCounts.get(row.id) ?? 0,
+          terminalCounts: terminalCounts.get(row.id) ?? EMPTY_TERMINAL_COUNTS,
+        })),
         pagination: {
           page: pagination.page,
           limit: pagination.limit,
@@ -135,192 +182,157 @@ export class PlatformBusinessesService {
     });
   }
 
-  async createBranch(
-    businessId: string,
-    input: CreateBusinessBranchDto,
-    idempotencyKey: string,
-    platformUserId: string,
-    auditContext: AuditRequestContext = {},
+  /**
+   * Creates a branch with its inactive terminals inside the caller's platform
+   * transaction (used only when a paid `branch_create` service request is
+   * provisioned, so the branch and the request status commit together). The owner
+   * notification mails are returned; send them with `dispatchMail` after commit.
+   */
+  async createBranchInTransaction(
+    tx: PlatformTransaction,
+    input: {
+      businessId: string;
+      name: string;
+      code: string;
+      address: string | null;
+      contactNumber: string | null;
+      terminalNames: readonly string[];
+      platformUserId: string;
+      auditContext?: AuditRequestContext;
+    },
   ) {
+    const { businessId, platformUserId } = input;
     const name = input.name.trim();
     const code = input.code.trim().toUpperCase();
-    const address = input.address?.trim() || null;
-    const contactNumber = input.contactNumber?.trim() || null;
-    const terminalNames = input.terminals?.length
-      ? input.terminals.map((terminal) => terminal.name.trim())
-      : ['Initial Terminal'];
-    const requestHash = createHash('sha256')
-      .update(
-        JSON.stringify({
-          businessId,
-          name,
-          code,
-          address,
-          contactNumber,
-          terminalNames,
-        }),
-      )
-      .digest('hex');
-    const idempotencyKeyHash = createHash('sha256')
-      .update(idempotencyKey)
-      .digest('hex');
-    const redisKey = `idempotency:${platformUserId}:${CREATE_BRANCH_OPERATION}:${idempotencyKeyHash}`;
+    const existingBusiness = await this.repository.findBusinessSummary(
+      tx,
+      businessId,
+    );
+    if (!existingBusiness) {
+      throw new NotFoundException('Business was not found');
+    }
 
-    const cachedResponse = await this.readIdempotency(redisKey, requestHash);
-    if (cachedResponse) return cachedResponse;
-
-    const reservation = JSON.stringify({
-      state: 'pending',
-      requestHash,
-      owner: randomUUID(),
+    const branch = await this.repository.insertBranch(tx, {
+      businessId,
+      name,
+      code,
+      address: input.address,
+      contactNumber: input.contactNumber,
     });
-    let reserved: boolean;
-    try {
-      reserved = await this.redis.setIfAbsent(
-        `${redisKey}:lock`,
-        reservation,
-        IDEMPOTENCY_LOCK_TTL_SECONDS,
-      );
-    } catch {
-      throw new ServiceUnavailableException(
-        'Idempotency service is unavailable',
-      );
+    if (!branch) throw new Error('Branch could not be created');
+
+    const terminalValues = input.terminalNames.map((terminalName) => ({
+      businessId,
+      branchId: branch.id,
+      name: terminalName.trim(),
+      terminalCode: generateTerminalCode(),
+      status: 'inactive',
+    }));
+    const createdTerminals = await this.repository.insertTerminals(
+      tx,
+      terminalValues,
+    );
+    if (createdTerminals.length !== terminalValues.length) {
+      throw new Error('One or more terminals could not be created');
     }
-    if (!reserved) {
-      const replay = await this.readIdempotency(redisKey, requestHash);
-      if (replay) return replay;
+
+    const owners = await this.repository.listActiveOwnerEmails(tx, businessId);
+    if (owners.length === 0) {
       throw new ConflictException(
-        'A request with this Idempotency-Key is in progress',
+        'Business has no active owner to notify about the branch',
       );
     }
 
-    try {
-      const committed = await this.repository.inPlatformTransaction(
-        platformUserId,
-        async (tx) => {
-          const existingBusiness = await this.repository.findBusinessSummary(
-            tx,
-            businessId,
-          );
-          if (!existingBusiness) {
-            throw new NotFoundException('Business was not found');
-          }
-
-          const branch = await this.repository.insertBranch(tx, {
-            businessId,
-            name,
-            code,
-            address,
-            contactNumber,
-          });
-          if (!branch) throw new Error('Branch could not be created');
-
-          const terminalValues = terminalNames.map((terminalName) => ({
-            businessId,
-            branchId: branch.id,
+    const now = new Date();
+    const mailJobs: MailJob[] = owners.map((owner) => ({
+      id: randomUUID(),
+      to: owner.email,
+      subject: `New branch created for ${existingBusiness.displayName ?? 'your business'}`,
+      template: 'branch-created',
+      context: {
+        businessName: existingBusiness.displayName ?? 'Your business',
+        businessId,
+        branchName: branch.name,
+        branchId: branch.id,
+        branchCode: code,
+        address: input.address,
+        contactNumber: input.contactNumber,
+        terminals: createdTerminals.map(
+          ({ id, name: terminalName, terminalCode }) => ({
+            id,
             name: terminalName,
-            terminalCode: generateTerminalCode(),
-            status: 'inactive',
-          }));
-          const createdTerminals = await this.repository.insertTerminals(
-            tx,
-            terminalValues,
-          );
-          if (createdTerminals.length !== terminalValues.length) {
-            throw new Error('One or more terminals could not be created');
-          }
+            terminalCode,
+          }),
+        ),
+        homeUrl: '#',
+      },
+      correlationId: branch.id,
+      createdAt: now.toISOString(),
+    }));
 
-          const owners = await this.repository.listActiveOwnerEmails(
-            tx,
-            businessId,
-          );
-          if (owners.length === 0) {
-            throw new ConflictException(
-              'Business has no active owner to notify about the branch',
-            );
-          }
+    await this.auditLogs.insertPlatformEvent(tx, {
+      ...input.auditContext,
+      platformUserId,
+      businessId,
+      action: 'branch.created',
+      responseStatus: 201,
+      metadata: {
+        branchId: branch.id,
+        terminalIds: createdTerminals.map((terminal) => terminal.id),
+      },
+    });
+    return {
+      branch: { id: branch.id, name: branch.name },
+      terminals: createdTerminals,
+      mailJobs,
+    };
+  }
 
-          const now = new Date();
-          const mailJobs: MailJob[] = [];
-          for (const owner of owners) {
-            const mailJob: MailJob = {
-              id: randomUUID(),
-              to: owner.email,
-              subject: `New branch created for ${existingBusiness.displayName ?? 'your business'}`,
-              template: 'branch-created',
-              context: {
-                businessName: existingBusiness.displayName ?? 'Your business',
-                businessId,
-                branchName: branch.name,
-                branchId: branch.id,
-                branchCode: code,
-                address,
-                contactNumber,
-                terminals: createdTerminals.map(
-                  ({ id, name, terminalCode }) => ({ id, name, terminalCode }),
-                ),
-                homeUrl: '#',
-              },
-              correlationId: branch.id,
-              createdAt: now.toISOString(),
-            };
-            mailJobs.push(mailJob);
-          }
-
-          const result = {
-            branch: { id: branch.id, name: branch.name },
-            terminals: createdTerminals,
-          };
-          await this.auditLogs.insertPlatformEvent(tx, {
-            ...auditContext,
-            platformUserId,
-            businessId,
-            action: 'branch.created',
-            responseStatus: 201,
-            metadata: {
-              branchId: branch.id,
-              terminalIds: createdTerminals.map((terminal) => terminal.id),
-            },
-          });
-          return { result, mailJobs };
-        },
-      );
-      const { result: response, mailJobs } = committed;
-      await this.sendAfterCommit(mailJobs, 'branch.created');
-
-      try {
-        await this.redis.set(
-          `${redisKey}:result`,
-          JSON.stringify({ requestHash, response }),
-          IDEMPOTENCY_TTL_SECONDS,
-        );
-      } catch {
-        this.logger.warn(
-          'Branch creation committed but its idempotency result could not be cached',
-        );
-      }
-      return response;
-    } catch (error) {
-      if (error instanceof HttpException) throw error;
-      if (postgresErrorCode(error) === PG_UNIQUE_VIOLATION) {
-        throw new ConflictException(
-          'A branch with this code already exists for the business',
-        );
-      }
-      this.logger.error(
-        `Failed to create branch for business ${businessId}`,
-        error instanceof Error ? error.stack : undefined,
-      );
-      throw new ServiceUnavailableException(
-        'Branch creation is temporarily unavailable',
-      );
-    } finally {
-      try {
-        await this.redis.compareAndDelete(`${redisKey}:lock`, reservation);
-      } catch {
-        this.logger.warn('Could not release branch creation idempotency lock');
-      }
+  /**
+   * Adds inactive terminals to an active branch inside the caller's platform
+   * transaction (used only when a paid `terminal_create` request is provisioned).
+   */
+  async addTerminalsInTransaction(
+    tx: PlatformTransaction,
+    input: {
+      businessId: string;
+      branchId: string;
+      terminalNames: readonly string[];
+      platformUserId: string;
+      auditContext?: AuditRequestContext;
+    },
+  ) {
+    const { businessId, branchId, platformUserId } = input;
+    const branch = await this.repository.findBranch(tx, businessId, branchId);
+    if (!branch) {
+      throw new NotFoundException('Branch was not found for this business');
     }
+    if (!branch.isActive) {
+      throw new ConflictException('Branch is no longer active');
+    }
+    const terminalValues = input.terminalNames.map((terminalName) => ({
+      businessId,
+      branchId,
+      name: terminalName.trim(),
+      terminalCode: generateTerminalCode(),
+      status: 'inactive',
+    }));
+    const created = await this.repository.insertTerminals(tx, terminalValues);
+    if (created.length !== terminalValues.length) {
+      throw new Error('One or more terminals could not be created');
+    }
+    await this.auditLogs.insertPlatformEvent(tx, {
+      ...input.auditContext,
+      platformUserId,
+      businessId,
+      action: 'terminals.created',
+      responseStatus: 201,
+      metadata: {
+        branchId,
+        terminalIds: created.map((terminal) => terminal.id),
+      },
+    });
+    return { terminals: created };
   }
 
   async provisionBusiness(
@@ -534,7 +546,7 @@ export class PlatformBusinessesService {
         },
       );
       const { response, mailJob } = provisioned;
-      await this.sendAfterCommit([mailJob], 'business.provisioned');
+      await this.dispatchMail([mailJob], 'business.provisioned');
       try {
         await this.redis.set(
           `${redisKey}:result`,
@@ -567,7 +579,7 @@ export class PlatformBusinessesService {
    * Enqueues email after the transaction committed. A queue failure is logged and
    * does not fail the request: the data is saved and staff can resend.
    */
-  private async sendAfterCommit(jobs: MailJob[], event: string): Promise<void> {
+  async dispatchMail(jobs: readonly MailJob[], event: string): Promise<void> {
     for (const job of jobs) {
       try {
         await this.emailProducer.send(job);

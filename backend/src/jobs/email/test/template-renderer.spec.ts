@@ -38,6 +38,22 @@ describe('TemplateRenderer', () => {
     expect(html).toContain('&lt;unsafe address&gt;');
   });
 
+  it('tells the owner the terminal is activated later in the desktop app', () => {
+    const html = renderer.render('redeem-code.html', {
+      homeUrl: '#',
+      redeemCode: 'ABC123',
+      expiresAt: '2030-01-01T00:00:00.000Z',
+      businessName: 'Example Retail',
+      businessId: 'business-id',
+      branchId: 'branch-id',
+      terminalCode: 'POS-A1B2C3D4E5F60718',
+    });
+    expect(html).toContain('ABC123');
+    expect(html).toContain('POS-A1B2C3D4E5F60718');
+    expect(html).toContain('activated later in the Fortis POS desktop');
+    expect(html).not.toContain('during owner');
+  });
+
   it('throws for a missing template', () => {
     expect(() => renderer.render('missing.html', {})).toThrow();
   });

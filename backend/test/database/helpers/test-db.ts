@@ -36,32 +36,35 @@ export async function truncateAll(): Promise<void> {
 }
 
 /**
- * Reference data seeded by migrations (permission catalogue, system roles and
- * their grants). TRUNCATE ... CASCADE also empties it, so it is captured once
+ * Reference data seeded by migrations (permission catalogue, system roles,
+ * their grants and the price list). TRUNCATE ... CASCADE also empties it, so it is captured once
  * from the freshly migrated database and put back after every truncate.
  */
 type ReferenceData = {
   permissions: Record<string, unknown>[];
   roles: Record<string, unknown>[];
   grants: Record<string, unknown>[];
+  pricing: Record<string, unknown>[];
 };
 let reference: ReferenceData | undefined;
 
 async function referenceData(): Promise<ReferenceData> {
   if (reference) return reference;
   const db = owner();
-  const [permissions, roles, grants] = await Promise.all([
+  const [permissions, roles, grants, pricing] = await Promise.all([
     db.query('SELECT * FROM permissions'),
     db.query('SELECT * FROM roles WHERE is_system'),
     db.query(
       `SELECT rp.* FROM role_permissions rp
          JOIN roles r ON r.id = rp.role_id WHERE r.is_system`,
     ),
+    db.query('SELECT * FROM pricing_items'),
   ]);
   reference = {
     permissions: permissions.rows,
     roles: roles.rows,
     grants: grants.rows,
+    pricing: pricing.rows,
   };
   return reference;
 }
@@ -72,6 +75,7 @@ async function restoreReferenceData(data: ReferenceData): Promise<void> {
     ['permissions', data.permissions],
     ['roles', data.roles],
     ['role_permissions', data.grants],
+    ['pricing_items', data.pricing],
   ] as const) {
     if (rows.length === 0) continue;
     await db.query(

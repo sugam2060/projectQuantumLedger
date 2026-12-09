@@ -156,3 +156,42 @@ export type AuditLogEntry = {
   metadata: Record<string, unknown>;
   createdAt: string;
 };
+
+export type ServiceRequestKind = "branch_create" | "terminal_create" | "terminal_revoke" | "branch_revoke";
+export type ServiceRequestStatus = "awaiting_payment" | "paid" | "provisioned" | "rejected" | "cancelled" | "completed";
+export type ServiceRequestPaymentStatus = "unpaid" | "initiated" | "paid" | "failed";
+
+export type ServiceRequest = {
+  id: string;
+  businessId: string;
+  kind: ServiceRequestKind;
+  status: ServiceRequestStatus;
+  paymentStatus: ServiceRequestPaymentStatus;
+  /** Shape depends on `kind`; parse it with `parsePayload` before use. */
+  payload: Record<string, unknown>;
+  amountPaisa: number;
+  currency: "NPR";
+  createdAt: string;
+  updatedAt: string;
+  reviewedAt: string | null;
+  reviewNotes: string | null;
+  requestedBy: { id: string; name: string } | null;
+};
+
+export type PricingItem = { item: "branch" | "terminal"; amountPaisa: number; currency: "NPR" };
+export type Pricing = { items: PricingItem[] };
+
+export type PaymentProvider = "esewa" | "khalti" | "fonepay";
+
+export type PaymentInitiation = {
+  paymentId: string;
+  provider: PaymentProvider;
+  method: "GET" | "POST";
+  url: string;
+  fields: Record<string, string> | null;
+};
+
+export type PaymentVerification = {
+  payment: { id: string; status: "initiated" | "verified" | "failed" };
+  request: ServiceRequest;
+};

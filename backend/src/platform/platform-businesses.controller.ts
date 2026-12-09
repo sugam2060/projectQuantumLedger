@@ -22,9 +22,7 @@ import {
 import type { AuthenticatedUser } from '../common/types';
 import { BusinessListHeaders } from './decorators/business-list-headers.decorator';
 import { ProvisionBusinessHeaders } from './decorators/provision-business-headers.decorator';
-import { BusinessBranchParamsDto } from './dto/business-branch-params.dto';
 import { BusinessListHeadersDto } from './dto/business-list-headers.dto';
-import { CreateBusinessBranchDto } from './dto/create-business-branch.dto';
 import { ListBusinessesQueryDto } from './dto/list-businesses-query.dto';
 import { ProvisionBusinessDto } from './dto/provision-business.dto';
 import { ProvisionBusinessHeadersDto } from './dto/provision-business-headers.dto';
@@ -34,7 +32,11 @@ import { requirePlatformUserId } from './utils/platform-user-id.util';
 
 const READ_CLIENT_TYPES = ['web', 'mobile', 'desktop'];
 
-/** Fortis-staff routes for reading, listing and provisioning businesses. */
+/**
+ * Fortis-staff routes for reading, listing and provisioning businesses. Branches and
+ * terminals are not created here: they come from paid service requests
+ * (`/platform/service-requests/:id/provision`).
+ */
 @Controller('platform')
 @PlatformRoute()
 export class PlatformBusinessesController {
@@ -99,25 +101,6 @@ export class PlatformBusinessesController {
   ) {
     return this.platformBusinesses.provisionBusiness(
       query.requested_business_id,
-      body,
-      headers.idempotencyKey,
-      requirePlatformUserId(user),
-      auditContext,
-    );
-  }
-
-  @Post('businesses/:businessId/branches')
-  @HttpCode(HttpStatus.CREATED)
-  @RequiredPlatformPermission(PlatformPermission.BRANCH_CREATE)
-  async createBranch(
-    @Param() params: BusinessBranchParamsDto,
-    @Body() body: CreateBusinessBranchDto,
-    @ProvisionBusinessHeaders() headers: ProvisionBusinessHeadersDto,
-    @CurrentUser() user: AuthenticatedUser | undefined,
-    @AuditContext() auditContext: AuditRequestContext,
-  ) {
-    return this.platformBusinesses.createBranch(
-      params.businessId,
       body,
       headers.idempotencyKey,
       requirePlatformUserId(user),

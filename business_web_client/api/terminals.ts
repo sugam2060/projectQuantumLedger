@@ -22,12 +22,6 @@ export function updateTerminal(
   });
 }
 
-export function revokeTerminal(businessId: string, terminalId: string) {
-  return authedFetch<Terminal>(`/businesses/${businessId}/terminals/${terminalId}/revoke`, {
-    method: "POST",
-  });
-}
-
 export function resetTerminalActivation(businessId: string, terminalId: string) {
   return authedFetch<Terminal>(`/businesses/${businessId}/terminals/${terminalId}/reset-activation`, {
     method: "POST",

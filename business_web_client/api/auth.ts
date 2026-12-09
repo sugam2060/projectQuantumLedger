@@ -25,14 +25,9 @@ export type RegisterOwnerBody = {
   password: string;
   redeemCode: string;
   businessId: string;
-  branchId: string;
-  terminalCode: string;
 };
 
-/**
- * The backend response includes a one-time `initialDeviceKey` for the first terminal. That key belongs to the
- * desktop device only, so it is dropped here on the server and never reaches the browser, logs or any store.
- */
+/** Creates (or links) the owner account for a verified business. The body carries no branch or terminal data. */
 export async function registerOwner(body: RegisterOwnerBody) {
   const { message } = await apiFetch<{ message: string }>("/authentication/register-owner", {
     method: "POST",

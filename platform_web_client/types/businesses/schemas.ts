@@ -13,27 +13,12 @@ export const provisionBusinessSchema = z.object({
   idempotencyKey: z.string().min(8).max(128),
 });
 
-export const createBranchFormSchema = z.object({
-  name: z.string().trim().min(1, "Enter a branch name.").max(100, "Keep it under 100 characters."),
-  code: z
-    .string()
-    .trim()
-    .min(1, "Enter a branch code.")
-    .max(32, "Keep it under 32 characters.")
-    .transform((value) => value.toUpperCase()),
-  address: z.string().trim().max(500, "Keep it under 500 characters."),
-  contactNumber: z.string().trim().max(32, "Keep it under 32 characters."),
-  terminals: z
-    .array(z.object({ name: z.string().trim().max(100, "Keep it under 100 characters.") }))
-    .max(50),
-});
-
 export type ProvisionBusinessValues = z.infer<typeof provisionBusinessSchema>;
-export type CreateBranchFormInput = z.input<typeof createBranchFormSchema>;
-export type CreateBranchFormValues = z.output<typeof createBranchFormSchema>;
 
-export const createBranchActionSchema = z.object({
+export const logsScopeSchema = z.object({
   businessId: z.uuid(),
-  idempotencyKey: z.string().min(8).max(128),
-  values: createBranchFormSchema,
+  branchId: z.uuid().optional(),
+  terminalId: z.uuid().optional(),
+  cursor: z.string().max(2048).optional(),
+  limit: z.number().int().min(1).max(100).optional(),
 });

@@ -29,7 +29,7 @@ function bannerForError(error: Error): StatusBannerState {
   return { kind: "error", title: "Could not register", message: "The API is not reachable right now. Try again in a moment." };
 }
 
-type Prefill = Partial<Pick<RegisterOwnerValues, "email" | "redeemCode" | "businessId" | "branchId" | "terminalCode">>;
+type Prefill = Partial<Pick<RegisterOwnerValues, "email" | "redeemCode" | "businessId">>;
 
 export function RegisterOwnerForm({ prefill }: { prefill: Prefill }) {
   const [banner, setBanner] = useState<StatusBannerState>();
@@ -43,15 +43,13 @@ export function RegisterOwnerForm({ prefill }: { prefill: Prefill }) {
       confirmPassword: "",
       redeemCode: prefill.redeemCode ?? "",
       businessId: prefill.businessId ?? "",
-      branchId: prefill.branchId ?? "",
-      terminalCode: prefill.terminalCode ?? "",
     },
   });
 
   if (isSuccess) {
     return (
       <div className="flex flex-col gap-gutter-md">
-        <StatusBanner kind="success" title="Business activated" message="Your owner account is ready and the business and its first terminal are active. Sign in to continue." />
+        <StatusBanner kind="success" title="Business activated" message="Your owner account is ready and the business is active. Sign in to continue." />
         <Button render={<Link href={SIGN_IN_PATH} />} size="lg" className="w-full">
           Continue to sign in
         </Button>
@@ -80,8 +78,6 @@ export function RegisterOwnerForm({ prefill }: { prefill: Prefill }) {
           <legend className="mb-gutter-sm font-title text-title-md text-light-primary">From the registration email</legend>
           <TextField control={control} name="redeemCode" label="Redemption code" autoComplete="off" spellCheck={false} className="font-mono" />
           <TextField control={control} name="businessId" label="Business ID" autoComplete="off" spellCheck={false} className="font-mono" />
-          <TextField control={control} name="branchId" label="Branch ID" autoComplete="off" spellCheck={false} className="font-mono" />
-          <TextField control={control} name="terminalCode" label="Terminal activation code" autoComplete="off" spellCheck={false} className="font-mono" placeholder="POS-…" />
         </fieldset>
 
         <Button type="submit" size="lg" className="w-full" disabled={isPending}>
