@@ -8,6 +8,8 @@ import type { MailJob } from '../types';
 
 describe('EmailSenderService', () => {
   const config: MailConfig = {
+    provider: 'smtp',
+    resendApiKey: undefined,
     smtpHost: 'smtp.example.test',
     smtpPort: 587,
     smtpSecure: false,

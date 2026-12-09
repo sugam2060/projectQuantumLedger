@@ -16,6 +16,25 @@ describe('validateEnv', () => {
     expect(result.MAIL_HOST).toBe('smtp.local');
   });
 
+  it('requires RESEND_API_KEY only when MAIL_PROVIDER is resend', () => {
+    expect(() =>
+      validateEnv({ ...validEnv(), MAIL_PROVIDER: 'resend' }),
+    ).toThrow('RESEND_API_KEY');
+    expect(() =>
+      validateEnv({
+        ...validEnv(),
+        MAIL_PROVIDER: 'resend',
+        RESEND_API_KEY: 're_test_key',
+      }),
+    ).not.toThrow();
+    expect(() =>
+      validateEnv({ ...validEnv(), MAIL_PROVIDER: 'smtp' }),
+    ).not.toThrow();
+    expect(() =>
+      validateEnv({ ...validEnv(), MAIL_PROVIDER: 'carrier-pigeon' }),
+    ).toThrow('MAIL_PROVIDER');
+  });
+
   it('accepts JWT_ACCESS_SECRET instead of the old JWT_SECRET', () => {
     const env = validEnv();
     delete env.JWT_SECRET;

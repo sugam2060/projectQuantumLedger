@@ -4,8 +4,9 @@ import { join, resolve } from 'node:path';
 import { createTransport } from 'nodemailer';
 import { mailConfig } from '../../config';
 import { EmailProcessor } from './email.processor';
-import { EmailSenderService } from './mailer.service';
+import { EmailSenderService, type MailerClient } from './mailer.service';
 import { NodemailerClient } from './nodemailer.client';
+import { ResendClient } from './resend.client';
 import { TemplateRenderer } from './template-renderer';
 import { MAILER_CLIENT } from './types';
 
@@ -20,7 +21,7 @@ function templateDirectory(): string {
 }
 
 /**
- * The consuming side of the email queue: SMTP transport, template rendering and
+ * The consuming side of the email queue: SMTP (or Resend) transport, template rendering and
  * the BullMQ worker. Loaded only when JOBS_WORKERS_ENABLED is not "false".
  */
 @Module({
@@ -29,8 +30,12 @@ function templateDirectory(): string {
     {
       provide: MAILER_CLIENT,
       inject: [mailConfig.KEY],
-      useFactory: (mail: ConfigType<typeof mailConfig>) =>
-        new NodemailerClient(
+      useFactory: (mail: ConfigType<typeof mailConfig>): MailerClient => {
+        const renderer = new TemplateRenderer(templateDirectory());
+        if (mail.provider === 'resend' && mail.resendApiKey) {
+          return new ResendClient(mail.resendApiKey, renderer);
+        }
+        return new NodemailerClient(
           createTransport({
             host: mail.smtpHost,
             port: mail.smtpPort,
@@ -39,8 +44,9 @@ function templateDirectory(): string {
               ? { auth: { user: mail.smtpUsername, pass: mail.smtpPassword } }
               : {}),
           }),
-          new TemplateRenderer(templateDirectory()),
-        ),
+          renderer,
+        );
+      },
     },
     EmailSenderService,
     EmailProcessor,
