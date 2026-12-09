@@ -141,6 +141,16 @@ class EnvironmentVariables {
   @IsString()
   CORS_ALLOWED_ORIGINS?: string;
 
+  /** `smtp` (default) or `resend`. Resend is for testing and hosts that block SMTP. */
+  @IsOptional()
+  @IsIn(['smtp', 'resend'])
+  MAIL_PROVIDER?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  RESEND_API_KEY?: string;
+
   @IsOptional()
   @IsString()
   @IsNotEmpty()
@@ -295,6 +305,10 @@ export function validateEnv(
     present.JWT_AUDIENCE === present.JWT_PLATFORM_AUDIENCE
   ) {
     messages.push('JWT_PLATFORM_AUDIENCE: must differ from JWT_AUDIENCE');
+  }
+
+  if (present.MAIL_PROVIDER === 'resend' && !present.RESEND_API_KEY) {
+    messages.push('RESEND_API_KEY: is required when MAIL_PROVIDER=resend');
   }
 
   try {

@@ -181,7 +181,7 @@ wrong. Mark public routes (`@Public()`) with `@ApiSecurity([])` when documenting
 ## Env
 
 See `.env.example`. Required: `DATABASE_URL`, `DATABASE_MIGRATION_URL`, `FORTIS_APP_DB_PASSWORD`, `JWT_ACCESS_SECRET`,
-`REDIS_URL`, `PLATFORM_FRONTEND_BASE_URL`, `BUSINESS_FRONTEND_BASE_URL`, `CLOUDINARY_*`, `MAIL_*`, `NODE_ENV`. Everything else is optional with a default; `src/config/env.validation.ts` lists every variable and
+`REDIS_URL`, `PLATFORM_FRONTEND_BASE_URL`, `BUSINESS_FRONTEND_BASE_URL`, `CLOUDINARY_*`, `MAIL_*`, `NODE_ENV`. Email goes over SMTP by default; `MAIL_PROVIDER=resend` plus `RESEND_API_KEY` switches to the Resend HTTPS API (`src/jobs/email/resend.client.ts`), meant for testing and for hosts that block SMTP ports. SMTP stays supported. Everything else is optional with a default; `src/config/env.validation.ts` lists every variable and
 `.env.example` shows only the ones you are likely to change (commented out). Payments (`src/config/payment.config.ts`): `PAYMENT_RETURN_BASE_URL` (needed to start a payment), `PAYMENT_REQUEST_TIMEOUT_MS`,
 `ESEWA_MERCHANT_CODE|SECRET_KEY|BASE_URL|STATUS_BASE_URL`, `KHALTI_SECRET_KEY|BASE_URL`, `FONEPAY_MERCHANT_CODE|SECRET_KEY|BASE_URL`; a provider without credentials answers 503,
 sandbox URLs are defaults outside production only. Config is read only in `src/config/` (and `script/`). Never commit secrets.
