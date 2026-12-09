@@ -4,4 +4,4 @@ import { ConfigModule } from '@nestjs/config';
 // ConditionalModule timer that only stops once ConfigModule.forRoot() ran. Unit specs never boot AppModule, so
 // the timer would fire later and fail whichever suite shares the worker. Resolve it up front without reading
 // a .env file.
-ConfigModule.forRoot({ ignoreEnvFile: true });
+void ConfigModule.forRoot({ ignoreEnvFile: true });
