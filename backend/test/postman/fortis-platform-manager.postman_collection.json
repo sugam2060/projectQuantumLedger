@@ -1,0 +1,1619 @@
+{
+  "info": {
+    "_postman_id": "8b5f0e0c-996b-536d-8e89-6f6cec7d7b81",
+    "name": "Fortis API - Fortis staff",
+    "description": "Every Fortis staff (platform) route of the backend (prefix `/api/v1`): staff sign-in and passwords, the business directory, provisioning, branch creation, the public business request form, business request review, the dashboard, and staff accounts and invitations. Business-user routes are in **Fortis API - Business users**.\n\n## Setup\n\n1. Start the API with its services: `npm run dev:up`, `npm run db:migrate`, `npm run start:dev`.\n2. Set `baseUrl` (default `http://localhost:3000/api/v1`), `platformEmail` and `platformPassword`.\n3. Run **01 Sign in and session > Login**. It stores the staff tokens.\n\nThe first (bootstrap) staff account is created directly in the database by an operator; there is no API for it. Emailed tokens (password reset, staff invitations) must be copied from the email; locally they are in the Mailpit inbox.\n\n## Authentication and checks\n\nCollection auth is `Bearer {{platformAccessToken}}`; public routes override it with *No Auth*. Every request checks the `X-Request-Id` header and, for errors, the `{ statusCode, error, message, requestId }` body. Each request adds its own checks and stores the ids later requests need.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{platformAccessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Shared checks for every request in this collection.",
+          "pm.test('carries a request id', () => {",
+          "  pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty;",
+          "});",
+          "if (pm.response.code >= 400) {",
+          "  pm.test('error body has statusCode and message', () => {",
+          "    const body = pm.response.json();",
+          "    pm.expect(body.statusCode).to.eql(pm.response.code);",
+          "    pm.expect(body).to.have.property('message');",
+          "  });",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000/api/v1",
+      "type": "string",
+      "description": "API base URL including /api/v1"
+    },
+    {
+      "key": "clientType",
+      "value": "desktop",
+      "type": "string",
+      "description": "web, desktop or mobile"
+    },
+    {
+      "key": "platformEmail",
+      "value": "staff@example.com",
+      "type": "string",
+      "description": "Staff email (placeholder)"
+    },
+    {
+      "key": "platformPassword",
+      "value": "<set-your-password>",
+      "type": "string",
+      "description": "Staff password (placeholder; never commit a real one)"
+    },
+    {
+      "key": "platformNewPassword",
+      "value": "<set-a-new-password-10+-chars>",
+      "type": "string",
+      "description": "Used by change/reset password; swapped after success"
+    },
+    {
+      "key": "platformAccessToken",
+      "value": "",
+      "type": "string",
+      "description": "Set by login, refresh and change-password"
+    },
+    {
+      "key": "platformRefreshToken",
+      "value": "",
+      "type": "string",
+      "description": "Set by login (native clients), refresh and change-password"
+    },
+    {
+      "key": "platformUserId",
+      "value": "",
+      "type": "string",
+      "description": "Signed-in staff id"
+    },
+    {
+      "key": "platformResetToken",
+      "value": "",
+      "type": "string",
+      "description": "token query parameter of the reset link"
+    },
+    {
+      "key": "businessId",
+      "value": "",
+      "type": "string",
+      "description": "Set by List businesses or Provision business"
+    },
+    {
+      "key": "branchId",
+      "value": "",
+      "type": "string",
+      "description": "Set by Get business or Create branch"
+    },
+    {
+      "key": "requestedBusinessId",
+      "value": "",
+      "type": "string",
+      "description": "Id of a reviewed public business request"
+    },
+    {
+      "key": "pan",
+      "value": "<business-pan>",
+      "type": "string",
+      "description": "PAN for provisioning"
+    },
+    {
+      "key": "ownerEmail",
+      "value": "owner@example.com",
+      "type": "string",
+      "description": "Owner email for the request and provisioning"
+    },
+    {
+      "key": "staffInviteEmail",
+      "value": "new.staff@example.com",
+      "type": "string",
+      "description": "Address to invite"
+    },
+    {
+      "key": "staffInvitationToken",
+      "value": "",
+      "type": "string",
+      "description": "token query parameter of the staff invitation link"
+    },
+    {
+      "key": "staffInviteePassword",
+      "value": "<set-an-invitee-password-10+-chars>",
+      "type": "string",
+      "description": "Password for the invited staff account"
+    },
+    {
+      "key": "businessRequestId",
+      "value": "",
+      "type": "string",
+      "description": "Set by List business requests; used by Get and Reject"
+    },
+    {
+      "key": "platformStaffId",
+      "value": "",
+      "type": "string",
+      "description": "Set by List staff; target of Update staff member"
+    },
+    {
+      "key": "platformInvitationId",
+      "value": "",
+      "type": "string",
+      "description": "Set by List staff invitations; target of Revoke"
+    },
+    {
+      "key": "serviceRequestId",
+      "value": "",
+      "type": "string",
+      "description": "Service request id"
+    }
+  ],
+  "item": [
+    {
+      "id": "115a2d3b-3e0a-5180-b08d-34faf9fa8db5",
+      "name": "01 Sign in and session",
+      "description": "Fortis staff use a separate identity (`platform_users`) and token audience: staff tokens are rejected on business routes and business tokens on platform routes.\n\nEach staff member has a platform role (admin, manager or support; bootstrap = admin) that decides their platform permissions. The role travels in the token, so a change applies at the next refresh.",
+      "item": [
+        {
+          "id": "ff64a070-2155-58c2-a13d-294935eb9438",
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-client-type",
+                "value": "{{clientType}}",
+                "description": "web, desktop or mobile. Native clients get the refresh token in the body; web gets it as an httpOnly cookie."
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "user", "login"],
+              "raw": "{{baseUrl}}/platform/user/login"
+            },
+            "description": "**Prerequisite:** an active staff account. The first (bootstrap) account has no API: it is created directly in the database by an operator.\n\n**Errors:** 400 invalid body, 401 wrong credentials (same message for unknown emails), 429 rate limited.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{platformEmail}}\",\n  \"password\": \"{{platformPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('returns an access token', () => pm.expect(body.accessToken).to.be.a('string'));",
+                  "pm.collectionVariables.set('platformAccessToken', body.accessToken);",
+                  "if (body.refreshToken) pm.collectionVariables.set('platformRefreshToken', body.refreshToken);",
+                  "pm.test('is a platform session', () => pm.expect(body.isPlatform).to.eql(true));",
+                  "pm.collectionVariables.set('platformUserId', body.user.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "064455c5-11cf-52b7-95c3-77b10b1f6a6d",
+          "name": "Refresh",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-client-type",
+                "value": "{{clientType}}",
+                "description": "web, desktop or mobile. Native clients get the refresh token in the body; web gets it as an httpOnly cookie."
+              },
+              {
+                "key": "refresh-token",
+                "value": "{{platformRefreshToken}}",
+                "description": "Deprecated fallback; send the body field instead.",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "user", "refresh"],
+              "raw": "{{baseUrl}}/platform/user/refresh"
+            },
+            "description": "Rotates the refresh token (body for native clients, cookie for web). Refresh single-flight: a replayed rotated token signs the staff member out everywhere. **Errors:** 401, 429.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{platformRefreshToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('returns an access token', () => pm.expect(body.accessToken).to.be.a('string'));",
+                  "pm.collectionVariables.set('platformAccessToken', body.accessToken);",
+                  "if (body.refreshToken) pm.collectionVariables.set('platformRefreshToken', body.refreshToken);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c70e0a8a-ee01-5768-9083-40af63322bd9",
+      "name": "02 Passwords",
+      "description": "Same rules as business users. Reset links point to `/platform/reset-password?token=...`; copy the token into `platformResetToken`.",
+      "item": [
+        {
+          "id": "23224324-4c33-5a52-9a79-a21057e85d36",
+          "name": "Change password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-client-type",
+                "value": "{{clientType}}",
+                "description": "web, desktop or mobile. Native clients get the refresh token in the body; web gets it as an httpOnly cookie."
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "user", "change-password"],
+              "raw": "{{baseUrl}}/platform/user/change-password"
+            },
+            "description": "Signs out every device and returns a new session. The test swaps the two password variables. **Errors:** 400, 403 wrong current password, 429.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"{{platformPassword}}\",\n  \"newPassword\": \"{{platformNewPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('returns an access token', () => pm.expect(body.accessToken).to.be.a('string'));",
+                  "pm.collectionVariables.set('platformAccessToken', body.accessToken);",
+                  "if (body.refreshToken) pm.collectionVariables.set('platformRefreshToken', body.refreshToken);",
+                  "const previous = pm.collectionVariables.get('platformPassword');",
+                  "pm.collectionVariables.set('platformPassword', pm.collectionVariables.get('platformNewPassword'));",
+                  "pm.collectionVariables.set('platformNewPassword', previous);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "6261ca6b-2fb6-52ad-8b63-fb5f0faea176",
+          "name": "Forgot password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "user", "forgot-password"],
+              "raw": "{{baseUrl}}/platform/user/forgot-password"
+            },
+            "description": "Always 202 with the same message.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{platformEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 202', () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "1bf7321f-b7fc-5eeb-ad7b-b2f20cb23022",
+          "name": "Reset password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "user", "reset-password"],
+              "raw": "{{baseUrl}}/platform/user/reset-password"
+            },
+            "description": "**Prerequisite:** `platformResetToken` from the emailed link. Signs out everywhere. **Errors:** one generic 400.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{platformResetToken}}\",\n  \"newPassword\": \"{{platformNewPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 204', () => pm.response.to.have.status(204));",
+                  "const previous = pm.collectionVariables.get('platformPassword');",
+                  "pm.collectionVariables.set('platformPassword', pm.collectionVariables.get('platformNewPassword'));",
+                  "pm.collectionVariables.set('platformNewPassword', previous);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "af150c60-621f-565f-b04e-c10c29366195",
+      "name": "03 Businesses and branches",
+      "description": "Reading needs `platform:business:read` (every staff role). Provisioning needs `platform:business:provision` and branch creation `platform:branch:create` (admin and manager).",
+      "item": [
+        {
+          "id": "32351ec7-fb16-5f16-ac81-0cf67e1c1bc2",
+          "name": "List businesses",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-client-type",
+                "value": "{{clientType}}",
+                "description": "web, desktop or mobile. Native clients get the refresh token in the body; web gets it as an httpOnly cookie."
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "businesses"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": ">= 1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "1-100"
+                }
+              ],
+              "raw": "{{baseUrl}}/platform/businesses?page=1&limit=20"
+            },
+            "description": "Paginated directory of active and inactive businesses: `{ data, pagination }`. Stores the first business as `businessId`.\n\nCanonical path. `GET /platform` still works as a deprecated alias (see the next request)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('paginated', () => pm.expect(body.pagination.page).to.eql(1));",
+                  "if (body.data.length && !pm.collectionVariables.get('businessId')) pm.collectionVariables.set('businessId', body.data[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "c925376e-f78e-5634-bef7-a44ac3a07459",
+          "name": "List businesses (deprecated path)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-client-type",
+                "value": "{{clientType}}",
+                "description": "web, desktop or mobile. Native clients get the refresh token in the body; web gets it as an httpOnly cookie."
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": ">= 1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "1-100"
+                }
+              ],
+              "raw": "{{baseUrl}}/platform?page=1&limit=20"
+            },
+            "description": "Deprecated alias of **List businesses**; use `GET /platform/businesses`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('paginated', () => pm.expect(body.pagination.page).to.eql(1));",
+                  "if (body.data.length && !pm.collectionVariables.get('businessId')) pm.collectionVariables.set('businessId', body.data[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "e04e8875-a04f-5592-9a4e-7361f39caca8",
+          "name": "Get business",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-client-type",
+                "value": "{{clientType}}",
+                "description": "web, desktop or mobile. Native clients get the refresh token in the body; web gets it as an httpOnly cookie."
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "business", "{{businessId}}"],
+              "raw": "{{baseUrl}}/platform/business/{{businessId}}"
+            },
+            "description": "Business, its branches (active and inactive) and memberships. Stores the first branch as `branchId`. **Errors:** 400 missing or invalid x-client-type, 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('returns the business', () => pm.expect(body.business.id).to.eql(pm.collectionVariables.get('businessId')));",
+                  "if (body.branches.length) pm.collectionVariables.set('branchId', body.branches[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "eda32b60-04eb-5333-a81f-5ba8f3c66cdf",
+          "name": "Get branch",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-client-type",
+                "value": "{{clientType}}",
+                "description": "web, desktop or mobile. Native clients get the refresh token in the body; web gets it as an httpOnly cookie."
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": [
+                "platform",
+                "business",
+                "{{businessId}}",
+                "{{branchId}}"
+              ],
+              "raw": "{{baseUrl}}/platform/business/{{businessId}}/{{branchId}}"
+            },
+            "description": "Branch details, terminals and active employees."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "00e467f0-6ded-5fc1-9a90-9414bf997205",
+          "name": "Provision business",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-client-type",
+                "value": "web",
+                "description": "Must be web."
+              },
+              {
+                "key": "idempotency-key",
+                "value": "{{$guid}}",
+                "description": "Required; the same key and payload replay the first response."
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "businesses", "create"],
+              "query": [
+                {
+                  "key": "requested_business_id",
+                  "value": "{{requestedBusinessId}}",
+                  "description": "Id of a reviewed public business request"
+                }
+              ],
+              "raw": "{{baseUrl}}/platform/businesses/create?requested_business_id={{requestedBusinessId}}"
+            },
+            "description": "**Permission:** `platform:business:provision`. Creates the business (inactive), its main branch and an inactive terminal from a reviewed public request, and emails the owner a redeem code. Idempotent and audited.\n\n**Prerequisite:** `requestedBusinessId` of a submitted request (see **04 Public business request**; the id is in `business_provisioning_requests`).\n\n**Errors:** 403, 404 unknown request, 409 duplicate or idempotency conflict, 422 invalid profile, 429.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pan\": \"{{pan}}\",\n  \"ownerEmail\": \"{{ownerEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('businessId', body.businessId);",
+                  "pm.test('owner activation queued', () => pm.expect(body.ownerActivationInvitationStatus).to.eql('queued'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "a655028e-891a-482b-9824-2430a2259aed",
+          "name": "List business audit logs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-client-type",
+                "value": "{{clientType}}",
+                "description": "web, desktop or mobile."
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": [
+                "platform",
+                "businesses",
+                "{{businessId}}",
+                "audit-logs"
+              ],
+              "query": [
+                {
+                  "key": "branchId",
+                  "value": "{{branchId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "terminalId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "action",
+                  "value": "branch.created",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "2026-01-01T00:00:00Z",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2027-01-01T00:00:00Z",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "disabled": true
+                },
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "disabled": true
+                }
+              ],
+              "raw": "{{baseUrl}}/platform/businesses/{{businessId}}/audit-logs"
+            },
+            "description": "**Permission:** `platform:audit:read` (every staff role). Platform and access logs of one business, newest first, with keyset `nextCursor`. Optional filters: branchId, terminalId, action, from, to, limit, cursor. **Errors:** 400 (bad filter or cursor from other filters), 403, 404 unknown business."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('returns items and nextCursor', () => { pm.expect(body.items).to.be.an('array'); pm.expect(body).to.have.property('nextCursor'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "191766a5-aa37-5502-baf2-fd15e08fe1ff",
+      "name": "04 Public business request",
+      "description": "The website enquiry form. It never creates a business: staff review the request and then provision it.",
+      "item": [
+        {
+          "id": "0386aced-9c3e-5cb0-bac5-6592972be2f8",
+          "name": "Submit business request (multipart)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-client-type",
+                "value": "web",
+                "description": "Must be web."
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "businesses", "request"],
+              "raw": "{{baseUrl}}/platform/businesses/request"
+            },
+            "description": "Public, web only, 5 requests per hour per client. All three documents are required (stored in Cloudinary). Answers 201 with a generic acknowledgement.\n\n**Prerequisite:** replace the three `/path/to/...` placeholders with local files.\n\n**Errors:** 400 missing fields or files, 413 file too large, 429.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "legalName",
+                  "value": "Example Retail Pvt. Ltd.",
+                  "type": "text"
+                },
+                {
+                  "key": "displayName",
+                  "value": "Example Retail",
+                  "type": "text"
+                },
+                {
+                  "key": "country",
+                  "value": "NP",
+                  "type": "text",
+                  "description": "Two-letter country code"
+                },
+                {
+                  "key": "city",
+                  "value": "Kathmandu",
+                  "type": "text"
+                },
+                {
+                  "key": "postalCode",
+                  "value": "44600",
+                  "type": "text"
+                },
+                {
+                  "key": "addressLine1",
+                  "value": "Main Road",
+                  "type": "text"
+                },
+                {
+                  "key": "addressLine2",
+                  "value": "",
+                  "type": "text",
+                  "disabled": true
+                },
+                {
+                  "key": "primaryContactName",
+                  "value": "Example Owner",
+                  "type": "text"
+                },
+                {
+                  "key": "primaryContactEmail",
+                  "value": "{{ownerEmail}}",
+                  "type": "text"
+                },
+                {
+                  "key": "primaryContactPhone",
+                  "value": "+977-1-5550100",
+                  "type": "text"
+                },
+                {
+                  "key": "panCardFront",
+                  "type": "file",
+                  "src": "/path/to/pan-front.pdf",
+                  "description": "Required, up to 10 MB. Choose the file in Postman."
+                },
+                {
+                  "key": "panCardBack",
+                  "type": "file",
+                  "src": "/path/to/pan-back.pdf",
+                  "description": "Required, up to 10 MB."
+                },
+                {
+                  "key": "businessRegistrationCertificate",
+                  "type": "file",
+                  "src": "/path/to/registration.pdf",
+                  "description": "Required, up to 10 MB."
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 Business request review",
+      "item": [
+        {
+          "id": "a74390f1-3672-577a-8573-31bb3b3ed6ac",
+          "name": "List business requests",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "business-requests"],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "pending",
+                  "description": "pending, approved or rejected (optional)"
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "1-100"
+                },
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "description": "nextCursor of the previous page (opaque)"
+                }
+              ],
+              "raw": "{{baseUrl}}/platform/business-requests?status=pending&limit=20&cursor="
+            },
+            "description": "**Permission:** `platform:business-request:read`. Newest first; `{ items, nextCursor }`. Stores the first request as `businessRequestId`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('has items', () => pm.expect(body.items).to.be.an('array'));",
+                  "if (body.items.length) pm.collectionVariables.set('businessRequestId', body.items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "89a87ed9-a958-5b48-bb08-61c31e4ffb37",
+          "name": "Get business request",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": [
+                "platform",
+                "business-requests",
+                "{{businessRequestId}}"
+              ],
+              "raw": "{{baseUrl}}/platform/business-requests/{{businessRequestId}}"
+            },
+            "description": "**Permission:** `platform:business-request:read`. Detail with `reviewedBy` and the three document URLs. **Errors:** 404 unknown id."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "pm.test('has documents', () => pm.expect(pm.response.json().documents).to.have.property('panCardFront'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "0f523998-249e-5338-9fb7-f0f319881d2e",
+          "name": "Reject business request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": [
+                "platform",
+                "business-requests",
+                "{{businessRequestId}}",
+                "reject"
+              ],
+              "raw": "{{baseUrl}}/platform/business-requests/{{businessRequestId}}/reject"
+            },
+            "description": "**Permission:** `platform:business-request:review`. Rejects a pending request (approval is **Provision business**). **Errors:** 404 unknown, 409 already reviewed.\n\nPrerequisite: a pending `businessRequestId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"notes\": \"Registration certificate is unreadable. Please resubmit.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "pm.test('rejected', () => pm.expect(pm.response.json().status).to.eql('rejected'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "67224a74-cc1a-55c7-a779-739de6a38e74",
+      "name": "06 Staff management",
+      "description": "Only platform admins (bootstrap or role admin) can invite staff; the database enforces it too.",
+      "item": [
+        {
+          "id": "f4b32c1a-4a4b-598f-9bd2-43099df4d7d0",
+          "name": "Invite staff member",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-client-type",
+                "value": "{{clientType}}",
+                "description": "web, desktop or mobile. Native clients get the refresh token in the body; web gets it as an httpOnly cookie."
+              },
+              {
+                "key": "x-idempotency-key",
+                "value": "{{$guid}}",
+                "description": "Required (note the x- prefix on this route)."
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "users", "invite"],
+              "raw": "{{baseUrl}}/platform/users/invite"
+            },
+            "description": "**Permission:** `platform:user:invite`. `role` is admin, manager or support (default support). Emails a single-use link to `/platform/accept-invite?token=...` (7 days); only the token's hash is stored.\n\n**Errors:** 403 not an admin, 409 the email already has a staff account or an open invitation, 429.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Support\",\n  \"email\": \"{{staffInviteEmail}}\",\n  \"role\": \"support\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "pm.test('confirms the invite', () => pm.expect(pm.response.json().message).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "1cb8457b-588e-5496-b622-3826f738844c",
+          "name": "Accept staff invitation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "users", "invitations", "accept"],
+              "raw": "{{baseUrl}}/platform/users/invitations/accept"
+            },
+            "description": "**Prerequisite:** `staffInvitationToken` from the emailed link. Creates the staff account with the invited name and role. Single use; the inviter must still be an active admin.\n\n**Errors:** one generic 400.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{staffInvitationToken}}\",\n  \"password\": \"{{staffInviteePassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "pm.test('returns the new staff id', () => pm.expect(pm.response.json().platformUserId).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "9c311400-5a07-5974-9764-f21a2c2e077f",
+          "name": "List staff",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "users"],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "active",
+                  "description": "active, disabled or suspended (optional)"
+                },
+                {
+                  "key": "role",
+                  "value": "support",
+                  "description": "admin, manager or support (optional)"
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "1-100"
+                },
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "description": "nextCursor of the previous page (opaque)"
+                }
+              ],
+              "raw": "{{baseUrl}}/platform/users?status=active&role=support&limit=20&cursor="
+            },
+            "description": "**Permission:** `platform:user:read` (admin). Newest first. Stores the first account as `platformStaffId`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.items.length) pm.collectionVariables.set('platformStaffId', body.items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "2f886ed2-7fd3-5e4b-bdb7-0e0d4dd39d36",
+          "name": "Update staff member",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "users", "{{platformStaffId}}"],
+              "raw": "{{baseUrl}}/platform/users/{{platformStaffId}}"
+            },
+            "description": "**Permission:** `platform:user:update` (admin). At least one of `role` (admin, manager, support) or `status` (active, disabled). Disabling or changing the role ends the account's sessions.\n\n**Errors:** 400 empty or invalid body, 403 yourself, the bootstrap account, or (unless you are the bootstrap account) an admin / granting admin; 404 unknown id.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"manager\",\n  \"status\": \"active\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "pm.test('returns the account', () => pm.expect(pm.response.json()).to.have.property('role'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "86b82203-1cf1-55fb-8496-b96e36fb35cc",
+          "name": "List staff invitations",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "users", "invitations"],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "open",
+                  "description": "open, accepted, revoked or expired (optional)"
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "1-100"
+                },
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "description": "nextCursor of the previous page (opaque)"
+                }
+              ],
+              "raw": "{{baseUrl}}/platform/users/invitations?status=open&limit=20&cursor="
+            },
+            "description": "**Permission:** `platform:invitation:read` (admin). The invitation token is never returned. Stores the first as `platformInvitationId`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.items.length) pm.collectionVariables.set('platformInvitationId', body.items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "56393306-e156-5927-88ca-66a04a082a2c",
+          "name": "Revoke staff invitation",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": [
+                "platform",
+                "users",
+                "invitations",
+                "{{platformInvitationId}}",
+                "revoke"
+              ],
+              "raw": "{{baseUrl}}/platform/users/invitations/{{platformInvitationId}}/revoke"
+            },
+            "description": "**Permission:** `platform:invitation:revoke` (admin). **Errors:** 404 when the invitation is unknown or not open."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "pm.test('confirms', () => pm.expect(pm.response.json().message).to.eql('Invitation revoked'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "09 Service requests and pricing",
+      "description": "Prerequisites: signed in as platform staff. Branches and terminals are provisioned only from paid service requests (manager or admin); revocations only from approved requests. `serviceRequestId` comes from the list.",
+      "item": [
+        {
+          "id": "c6ebf079-bebc-5b2b-b320-e3fdce72f5dd",
+          "name": "List service requests",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "service-requests"],
+              "raw": "{{baseUrl}}/platform/service-requests?limit=20",
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "**Platform permission:** `platform:service-request:read`. Keyset pagination; filters `kind`, `status`, `paid` (true/false)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "pm.test('has items', () => pm.expect(pm.response.json().items).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "010f8180-6e3c-54f8-936e-cee6c44488f3",
+          "name": "Get service request",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "service-requests", "{{serviceRequestId}}"],
+              "raw": "{{baseUrl}}/platform/service-requests/{{serviceRequestId}}"
+            },
+            "description": "**Platform permission:** `platform:service-request:read`. **Errors:** 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "f33d70b3-dbef-5456-a6c6-3776aa5d11a2",
+          "name": "Provision paid request",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": [
+                "platform",
+                "service-requests",
+                "{{serviceRequestId}}",
+                "provision"
+              ],
+              "raw": "{{baseUrl}}/platform/service-requests/{{serviceRequestId}}/provision"
+            },
+            "description": "**Platform permission:** `platform:service-request:review` plus the create permission of the kind. Creates the branch and/or terminals once; repeating returns the same result. **Errors:** 402 not paid, 409 wrong state."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "pm.test('provisioned', () => pm.expect(pm.response.json().status).to.eql('provisioned'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "5d429e97-86d4-5f9e-a89d-6a1b39fb6492",
+          "name": "Approve revocation",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": [
+                "platform",
+                "service-requests",
+                "{{serviceRequestId}}",
+                "approve-revoke"
+              ],
+              "raw": "{{baseUrl}}/platform/service-requests/{{serviceRequestId}}/approve-revoke"
+            },
+            "description": "**Platform permission:** `platform:service-request:review`. Revokes the terminal, or deactivates the branch with all its terminals. Repeating is safe. **Errors:** 409 not a revoke request or target gone."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "pm.test('completed', () => pm.expect(pm.response.json().status).to.eql('completed'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "34f7e956-aeb0-5d38-91ea-969355f029c0",
+          "name": "Reject request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": [
+                "platform",
+                "service-requests",
+                "{{serviceRequestId}}",
+                "reject"
+              ],
+              "raw": "{{baseUrl}}/platform/service-requests/{{serviceRequestId}}/reject"
+            },
+            "description": "**Platform permission:** `platform:service-request:review`. Notes 3 to 1000 characters. A paid request that is rejected needs a manual refund (recorded in the audit log). **Errors:** 409 already provisioned or finished.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"notes\": \"Duplicate of an earlier request\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "d307b083-af4c-50b2-8db1-913650cfb09c",
+          "name": "Get price list",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "pricing"],
+              "raw": "{{baseUrl}}/platform/pricing"
+            },
+            "description": "**Platform permission:** `platform:pricing:read`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "fc3339ea-c7b3-518a-8d49-0dcf50d14381",
+          "name": "Update prices",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "pricing"],
+              "raw": "{{baseUrl}}/platform/pricing"
+            },
+            "description": "**Platform permission:** `platform:pricing:manage` (admin). Amounts in paisa; applies to new requests only (existing requests keep their snapshot).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"item\": \"branch\",\n      \"amountPaisa\": 500000\n    },\n    {\n      \"item\": \"terminal\",\n      \"amountPaisa\": 150000\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07 Dashboard",
+      "item": [
+        {
+          "id": "fbd3c4ec-b944-5233-abd5-90eb0c6b5d9f",
+          "name": "Dashboard summary",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "dashboard", "summary"],
+              "raw": "{{baseUrl}}/platform/dashboard/summary"
+            },
+            "description": "**Permission:** `platform:dashboard:read` (every staff role). Counts: businesses (total, active, inactive), pending business requests, branches, terminals by status, staff."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('has the counters', () => { pm.expect(body.businesses.total).to.be.a('number'); pm.expect(body.terminals).to.have.property('revoked'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "875280e5-f29e-57ec-bf7e-634d3e6a490a",
+      "name": "08 Sign out",
+      "description": "Run these last.",
+      "item": [
+        {
+          "id": "3a40c7ad-1e16-555f-89af-d2ac84edfd34",
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-client-type",
+                "value": "{{clientType}}",
+                "description": "web, desktop or mobile. Native clients get the refresh token in the body; web gets it as an httpOnly cookie."
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "user", "logout"],
+              "raw": "{{baseUrl}}/platform/user/logout"
+            },
+            "description": "Public. Revokes the given session (or the cookie for web). Always 204.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{platformRefreshToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "1e04aed5-da57-5f6e-942c-4b18e84d2a46",
+          "name": "Current staff profile (me)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-initial-load",
+                "value": "true",
+                "description": "true (default): include effectivePermissions. false: omit them and skip the permission lookup (the account is still re-checked)."
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "user", "me"],
+              "raw": "{{baseUrl}}/platform/user/me"
+            },
+            "description": "Signed-in staff profile for the platform web client: `{ user, role, status, isBootstrap, effectivePermissions?, session }`. `effectivePermissions` (platform permission keys of the account's current role) only with `x-initial-load: true`. The account is re-read every time, so a disabled account gets 401 even with `false`. No `permissionsVersion`: platform roles are a fixed mapping in code.\n\n**Auth:** platform access token (business tokens: 401). **Errors:** 400 invalid `x-initial-load`; 401; 429 (60/min)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('has the staff profile', () => { pm.expect(body.user.id).to.be.a('string'); pm.expect(body.role).to.be.oneOf(['admin','manager','support']); });",
+                  "pm.test('permissions only on the initial load', () => { if (pm.request.headers.get('x-initial-load') === 'false') pm.expect(body).to.not.have.property('effectivePermissions'); else pm.expect(body.effectivePermissions).to.be.an('array'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "1afed0f9-4538-51c6-b490-7f3101dae6c9",
+          "name": "Logout everywhere",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["platform", "user", "logout-all"],
+              "raw": "{{baseUrl}}/platform/user/logout-all"
+            },
+            "description": "Revokes every session of the signed-in staff member: `{ revoked }`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "pm.test('reports a count', () => pm.expect(pm.response.json().revoked).to.be.a('number'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

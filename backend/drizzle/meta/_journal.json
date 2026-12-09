@@ -5,15 +5,43 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1794240334958,
-      "tag": "0000_robust_stone_men",
+      "when": 1795685691735,
+      "tag": "0000_glorious_starbolt",
       "breakpoints": true
     },
     {
       "idx": 1,
       "version": "7",
-      "when": 1794493767472,
-      "tag": "0001_platform_auth_email_rls",
+      "when": 1796718589898,
+      "tag": "0001_terminal_revoke_platform_staff",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796735012676,
+      "tag": "0002_terminal_device_binding",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796808362798,
+      "tag": "0003_platform_audit_business_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796812404155,
+      "tag": "0004_drop_owner_registration_terminal_policy",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796813275396,
+      "tag": "0005_service_requests_payments_pricing",
       "breakpoints": true
     }
   ]

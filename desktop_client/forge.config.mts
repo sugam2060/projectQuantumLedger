@@ -10,10 +10,15 @@ import { FuseV1Options, FuseVersion } from '@electron/fuses';
 const config: ForgeConfig = {
   packagerConfig: {
     asar: true,
+    // Packager appends the platform extension (.ico on Windows). macOS (.icns)
+    // and Linux (.png) icons are not in assets/logo yet.
+    icon: 'assets/logo/fortis',
+    // Copied to process.resourcesPath so the BrowserWindow icon exists at runtime.
+    extraResource: ['assets/logo/fortis.ico'],
   },
   rebuildConfig: {},
   makers: [
-    new MakerSquirrel({}),
+    new MakerSquirrel({ setupIcon: 'assets/logo/fortis.ico' }),
     new MakerZIP({}, ['darwin']),
     new MakerRpm({}),
     new MakerDeb({}),
@@ -25,12 +30,12 @@ const config: ForgeConfig = {
       build: [
         {
           // `entry` is just an alias for `build.lib.entry` in the corresponding file of `config`.
-          entry: 'src/main.ts',
+          entry: 'src/process/main.ts',
           config: 'vite.main.config.mts',
           target: 'main',
         },
         {
-          entry: 'src/preload.ts',
+          entry: 'src/process/preload.ts',
           config: 'vite.preload.config.mts',
           target: 'preload',
         },

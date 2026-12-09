@@ -19,6 +19,7 @@ const config: Config = {
   ],
   coverageDirectory: './coverage',
   testEnvironment: 'node',
+  setupFiles: ['<rootDir>/test/setup/unit-env.ts'],
   extensionsToTreatAsEsm: ['.ts'],
   transformIgnorePatterns: [
     '/node_modules/(?!(@nestjs|axios|@angular|rxjs)/)',

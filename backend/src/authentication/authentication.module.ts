@@ -1,52 +1,70 @@
 import { Module } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { APP_GUARD } from '@nestjs/core';
+import { ConfigModule, type ConfigType } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
+import { AuditLogsModule } from '../audit-logs';
+import { EmailModule } from '../jobs/email';
+import { appConfig, authConfig } from '../config';
+import { AuthorizationModule } from '../authorization';
+import { AuthCookieService } from './auth-cookie.service';
 import { AuthenticationController } from './authentication.controller';
-import { AuthenticationPlatformController } from './authentication.platform.controller';
-import { PlatformAuthService } from './authentication.service.platform';
-import { UserAuthService } from './authentication.service.user';
-import { JwtAuthGuard } from './guards/jwt-auth.guard';
-import { PermissionGuard } from './guards/permission.guard';
+import { AuthenticationRepository } from './authentication.repository';
+import { AuthenticationService } from './authentication.service';
+import { PasswordResetService } from './password-reset.service';
+import { PasswordService } from './password.service';
+import { PasswordsRepository } from './passwords.repository';
+import { PlatformAuthenticationController } from './platform-authentication.controller';
+import { PlatformAuthenticationRepository } from './platform-authentication.repository';
+import { PlatformAuthenticationService } from './platform-authentication.service';
+import { SessionsRepository } from './sessions.repository';
 import { JwtStrategy } from './strategies/jwt.strategy';
-import { UtilsModule } from '../utils/utils.module';
-import { RolesPermissionsModule } from '../roles-permissions/roles-permissions.module';
+import { PlatformJwtStrategy } from './strategies/platform-jwt.strategy';
+import { TokenService } from './token.service';
 
+/**
+ * Sign-in for business users and Fortis staff: passwords, access tokens (two
+ * audiences, two passport strategies), refresh sessions and the refresh cookie.
+ */
 @Module({
   imports: [
-    UtilsModule,
-    RolesPermissionsModule,
-    PassportModule.register({ defaultStrategy: 'jwt' }),
+    ConfigModule.forFeature(authConfig),
+    ConfigModule.forFeature(appConfig),
+    AuditLogsModule,
+    EmailModule,
+    AuthorizationModule,
+    PassportModule,
     JwtModule.registerAsync({
-      inject: [ConfigService],
-      useFactory: (configService: ConfigService) => {
-        const secret = configService.getOrThrow<string>('JWT_SECRET');
-        if (secret.length < 32) {
-          throw new Error('JWT_SECRET must be at least 32 characters long');
+      imports: [ConfigModule.forFeature(authConfig)],
+      inject: [authConfig.KEY],
+      useFactory: (config: ConfigType<typeof authConfig>) => {
+        if (config.jwtSecret.length < 32) {
+          throw new Error(
+            'JWT_ACCESS_SECRET must be at least 32 characters long',
+          );
         }
-
         return {
-          secret,
-          signOptions: { algorithm: 'HS256' as const, expiresIn: '15m' },
+          secret: config.jwtSecret,
+          signOptions: { algorithm: 'HS256' as const },
+          verifyOptions: { algorithms: ['HS256' as const] },
         };
       },
     }),
   ],
-  controllers: [AuthenticationController, AuthenticationPlatformController],
+  controllers: [AuthenticationController, PlatformAuthenticationController],
   providers: [
-    UserAuthService,
-    PlatformAuthService,
+    AuthenticationRepository,
+    PlatformAuthenticationRepository,
+    SessionsRepository,
+    PasswordsRepository,
+    PasswordService,
+    PasswordResetService,
+    TokenService,
+    AuthCookieService,
+    AuthenticationService,
+    PlatformAuthenticationService,
     JwtStrategy,
-    {
-      provide: APP_GUARD,
-      useClass: JwtAuthGuard,
-    },
-    {
-      provide: APP_GUARD,
-      useClass: PermissionGuard,
-    },
+    PlatformJwtStrategy,
   ],
-  exports: [JwtModule, PassportModule],
+  exports: [PasswordService, SessionsRepository],
 })
 export class AuthenticationModule {}

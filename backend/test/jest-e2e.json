@@ -12,10 +12,7 @@
       }
     ]
   },
-  "collectCoverageFrom": [
-    "src/**/*.(t|j)s",
-    "!src/**/*.d.ts"
-  ],
+  "collectCoverageFrom": ["src/**/*.(t|j)s", "!src/**/*.d.ts"],
   "coverageDirectory": "../coverage",
   "transformIgnorePatterns": [
     "/node_modules/(?!(@nestjs|axios|@angular|rxjs)/)"
@@ -24,5 +21,6 @@
   "moduleNameMapper": {
     "^src/(.*)$": "<rootDir>/src/$1",
     "^(\\.{1,2}/.*)\\.js$": "$1"
-  }
+  },
+  "setupFiles": ["<rootDir>/test/setup/e2e-env.ts"]
 }
