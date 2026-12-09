@@ -5,6 +5,7 @@ import { EMAIL_QUEUE } from '../../src/jobs/email/types';
 import type { MailJob } from '../../src/jobs/email/types';
 import { createTestApp } from '../common/helpers/create-test-app';
 import {
+  createBranch,
   createPlatformUser,
   TEST_PASSWORD,
 } from '../database/helpers/factories';
@@ -14,8 +15,8 @@ const API = '/api/v1';
 
 /**
  * The tenant journey through the real stack and RLS: Fortis staff provision a
- * requested business, the owner redeems the emailed code, signs in on the first
- * terminal and manages the business. Another business stays invisible.
+ * requested business, the owner redeems the emailed code, activates the first
+ * terminal on the desktop and manages the business. Another business stays invisible.
  */
 describe('tenant journey (real database)', () => {
   let app: INestApplication;
@@ -106,22 +107,58 @@ describe('tenant journey (real database)', () => {
         password: 'Owner-Password-123',
         redeemCode: context.redeemCode,
         businessId,
-        branchId: context.branchId,
-        terminalCode: context.terminalCode,
       })
       .expect(201);
     expect(registered.body).toMatchObject({ businessId, isOwner: true });
-    const terminalId = registered.body.initialTerminalId as string;
-    expect(registered.body.initialDeviceKey).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(registered.body).not.toHaveProperty('initialTerminalId');
+    expect(registered.body).not.toHaveProperty('initialDeviceKey');
 
-    const login = await http
+    // Registration must leave the initial terminal waiting for the desktop app.
+    const before = await owner().query<{
+      id: string;
+      status: string;
+      device_key_hash: string | null;
+      activated_at: Date | null;
+    }>(
+      `SELECT id, status, device_key_hash, activated_at
+         FROM terminals WHERE business_id = $1 AND terminal_code = $2`,
+      [businessId, context.terminalCode],
+    );
+    expect(before.rows).toEqual([
+      expect.objectContaining({
+        status: 'inactive',
+        device_key_hash: null,
+        activated_at: null,
+      }),
+    ]);
+
+    // The owner signs in (no terminal yet) and activates the initial terminal
+    // with its code: this succeeds because registration did not activate it.
+    const webLogin = await http
       .post(`${API}/authentication/login`)
-      .set('x-client-type', 'desktop')
-      .set('x-terminal-id', terminalId)
-      .set('x-device-key', registered.body.initialDeviceKey)
+      .set('x-client-type', 'web')
       .send({ email, password: 'Owner-Password-123' })
       .expect(200);
-    const auth = { Authorization: `Bearer ${login.body.accessToken}` };
+
+    const activated = await http
+      .post(
+        `${API}/businesses/${businessId}/branches/${context.branchId}/terminals/activate`,
+      )
+      .set('Authorization', `Bearer ${webLogin.body.accessToken}`)
+      .set('x-client-type', 'web')
+      .send({ terminalCode: context.terminalCode })
+      .expect(200);
+    expect(activated.body.status).toBe('active');
+    expect(activated.body.deviceKey).toMatch(/^[A-Za-z0-9_-]{43}$/);
+
+    const terminalLogin = await http
+      .post(`${API}/authentication/login`)
+      .set('x-client-type', 'desktop')
+      .set('x-terminal-id', activated.body.id)
+      .set('x-device-key', activated.body.deviceKey)
+      .send({ email, password: 'Owner-Password-123' })
+      .expect(200);
+    const auth = { Authorization: `Bearer ${terminalLogin.body.accessToken}` };
 
     const profile = await http
       .get(`${API}/businesses/${businessId}`)
@@ -139,18 +176,19 @@ describe('tenant journey (real database)', () => {
       expect.objectContaining({ id: context.branchId }),
     ]);
 
-    // Staff add a second branch; the owner activates its terminal.
-    const branch = await http
-      .post(`${API}/platform/businesses/${businessId}/branches`)
-      .set('Authorization', `Bearer ${token}`)
-      .set('x-client-type', 'web')
-      .set('idempotency-key', 'branch-2')
-      .send({ name: 'Second', code: 'SECOND' })
-      .expect(201);
-    const newTerminal = branch.body.terminals[0] as { terminalCode: string };
+    // A second branch with a fresh terminal (what a provisioned service request creates);
+    // the owner activates its terminal.
+    const secondBranchId = await createBranch(businessId);
+    const code = 'POS-JOURNEY0000000A';
+    await owner().query(
+      `INSERT INTO terminals (business_id, branch_id, name, terminal_code, status)
+       VALUES ($1, $2, 'Second till', $3, 'inactive')`,
+      [businessId, secondBranchId, code],
+    );
+    const newTerminal = { terminalCode: code };
     await http
       .post(
-        `${API}/businesses/${businessId}/branches/${branch.body.branch.id}/terminals/activate`,
+        `${API}/businesses/${businessId}/branches/${secondBranchId}/terminals/activate`,
       )
       .set(auth)
       .set('x-client-type', 'desktop')
@@ -167,7 +205,7 @@ describe('tenant journey (real database)', () => {
     const first = await provision(token, 'first@fortis.test', 'FIRST1234F');
     const second = await provision(token, 'second@fortis.test', 'SECND1234F');
 
-    const registered = await http
+    await http
       .post(`${API}/authentication/register-owner`)
       .set('x-client-type', 'web')
       .send({
@@ -176,22 +214,18 @@ describe('tenant journey (real database)', () => {
         password: 'Owner-Password-123',
         redeemCode: first.context.redeemCode,
         businessId: first.businessId,
-        branchId: first.context.branchId,
-        terminalCode: first.context.terminalCode,
       })
       .expect(201);
     const login = await http
       .post(`${API}/authentication/login`)
-      .set('x-client-type', 'desktop')
-      .set('x-terminal-id', registered.body.initialTerminalId)
-      .set('x-device-key', registered.body.initialDeviceKey)
+      .set('x-client-type', 'web')
       .send({ email: 'first@fortis.test', password: 'Owner-Password-123' })
       .expect(200);
 
     await http
       .get(`${API}/businesses/${second.businessId}`)
       .set('Authorization', `Bearer ${login.body.accessToken}`)
-      .set('x-client-type', 'desktop')
+      .set('x-client-type', 'web')
       .expect(403);
   });
 });

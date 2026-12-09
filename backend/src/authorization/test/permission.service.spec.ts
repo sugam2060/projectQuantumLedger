@@ -69,6 +69,45 @@ describe('PermissionService', () => {
     expect(service.platformHasAll({ platformRole: 'admin' }, [])).toBe(false);
   });
 
+  it('grants audit read and terminal creation per platform role', () => {
+    const { service } = setup();
+    const can = (
+      role: string,
+      key: (typeof PlatformPermission)[keyof typeof PlatformPermission],
+    ) => service.platformHasAll({ platformRole: role }, [key]);
+    expect(can('admin', PlatformPermission.AUDIT_READ)).toBe(true);
+    expect(can('admin', PlatformPermission.TERMINAL_CREATE)).toBe(true);
+    expect(can('manager', PlatformPermission.AUDIT_READ)).toBe(true);
+    expect(can('manager', PlatformPermission.TERMINAL_CREATE)).toBe(true);
+    expect(can('support', PlatformPermission.AUDIT_READ)).toBe(true);
+    expect(can('support', PlatformPermission.TERMINAL_CREATE)).toBe(false);
+  });
+
+  it('grants service request and pricing permissions per platform role', () => {
+    const { service } = setup();
+    const can = (
+      role: string,
+      key: (typeof PlatformPermission)[keyof typeof PlatformPermission],
+    ) => service.platformHasAll({ platformRole: role }, [key]);
+    const matrix = {
+      admin: [true, true, true, true],
+      manager: [true, true, true, false],
+      support: [true, false, true, false],
+    } as const;
+    for (const [
+      role,
+      [read, review, pricingRead, pricingManage],
+    ] of Object.entries(matrix)) {
+      expect(can(role, PlatformPermission.REQUEST_READ)).toBe(read);
+      expect(can(role, PlatformPermission.REQUEST_REVIEW)).toBe(review);
+      expect(can(role, PlatformPermission.PRICING_READ)).toBe(pricingRead);
+      expect(can(role, PlatformPermission.PRICING_MANAGE)).toBe(pricingManage);
+    }
+    // Provisioning also needs the kind's own permission: support has neither.
+    expect(can('manager', PlatformPermission.BRANCH_CREATE)).toBe(true);
+    expect(can('support', PlatformPermission.BRANCH_CREATE)).toBe(false);
+  });
+
   it('keeps the constants well-formed', () => {
     expect(new Set(PERMISSION_KEYS).size).toBe(PERMISSION_KEYS.length);
     for (const key of PERMISSION_KEYS) {

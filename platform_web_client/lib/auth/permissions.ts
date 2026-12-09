@@ -14,6 +14,12 @@ export const PlatformPermission = {
   BUSINESS_REQUEST_READ: "platform:business-request:read",
   BUSINESS_REQUEST_REVIEW: "platform:business-request:review",
   DASHBOARD_READ: "platform:dashboard:read",
+  AUDIT_READ: "platform:audit:read",
+  TERMINAL_CREATE: "platform:terminal:create",
+  REQUEST_READ: "platform:service-request:read",
+  REQUEST_REVIEW: "platform:service-request:review",
+  PRICING_READ: "platform:pricing:read",
+  PRICING_MANAGE: "platform:pricing:manage",
 } as const;
 
 export type PlatformPermissionKey = (typeof PlatformPermission)[keyof typeof PlatformPermission];

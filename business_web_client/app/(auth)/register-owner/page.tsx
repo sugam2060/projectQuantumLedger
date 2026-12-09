@@ -32,15 +32,13 @@ async function RegisterOwnerContent({ searchParams }: RegisterOwnerPageProps) {
     return (Array.isArray(value) ? value[0] : value)?.trim() || undefined;
   };
 
-  // Optional deep link: ?businessId=&branchId=&terminalCode=&code=&email=
+  // Optional deep link: ?businessId=&code=&email=
   return (
     <RegisterOwnerCard
       prefill={{
         email: pick("email"),
         redeemCode: pick("code"),
         businessId: pick("businessId"),
-        branchId: pick("branchId"),
-        terminalCode: pick("terminalCode"),
       }}
     />
   );

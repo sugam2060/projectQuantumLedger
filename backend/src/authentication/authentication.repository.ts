@@ -5,7 +5,6 @@ import {
   business,
   businessMemberships,
   ownerRedemptions,
-  terminals,
   users,
 } from '../database/schemas';
 import type {
@@ -269,60 +268,6 @@ export class AuthenticationRepository {
       .update(business)
       .set({ isActive: true, updatedAt: new Date() })
       .where(eq(business.id, businessId));
-  }
-
-  async setTerminalActivationContext(
-    tx: AuthTransaction,
-    input: {
-      businessId: string;
-      branchId: string;
-      terminalCode: string;
-      tokenHash: string;
-    },
-  ): Promise<void> {
-    await tx.execute(sql`
-      SELECT
-        set_config('app.terminal_activation_business_id', ${input.businessId}, true),
-        set_config('app.terminal_activation_branch_id', ${input.branchId}, true),
-        set_config('app.terminal_activation_code', ${input.terminalCode}, true),
-        set_config('app.owner_redemption_hash', ${input.tokenHash}, true)
-    `);
-  }
-
-  async findInactiveTerminal(
-    tx: AuthTransaction,
-    input: { businessId: string; branchId: string; terminalCode: string },
-  ) {
-    const [row] = await tx
-      .select({ terminalId: terminals.id, branchId: terminals.branchId })
-      .from(terminals)
-      .where(
-        and(
-          eq(terminals.businessId, input.businessId),
-          eq(terminals.branchId, input.branchId),
-          eq(terminals.terminalCode, input.terminalCode),
-          eq(terminals.status, 'inactive'),
-        ),
-      )
-      .limit(1);
-    return row;
-  }
-
-  async activateTerminal(
-    tx: AuthTransaction,
-    terminalId: string,
-    deviceKeyHash: string,
-  ) {
-    const now = new Date();
-    await tx
-      .update(terminals)
-      .set({
-        status: 'active',
-        deviceKeyHash,
-        activatedAt: now,
-        updatedAt: now,
-      })
-      .where(eq(terminals.id, terminalId));
   }
 
   async consumeRedemption(

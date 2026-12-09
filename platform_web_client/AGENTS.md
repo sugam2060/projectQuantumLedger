@@ -102,9 +102,12 @@ clients get HTTP-only cookies for both tokens); the source in `backend/src/authe
 `app/(app)/` is the signed-in area (layout = `SessionProvider` + static frame + `AppSidebar`, whose nav and user menu read the session store; `error.tsx` and `not-found.tsx` replace only the page body). Routes: `/` dashboard
 (`GET /platform/dashboard/summary`), `/businesses` (`?view=requests` for business requests, `?page=` / `?status=` /
 `?cursor=`), `/businesses/[businessId]`, `/businesses/[businessId]/branches/[branchId]`,
-`/businesses/requests/[requestId]` (approve = `POST /platform/businesses/create`, reject), `/team`
+`/businesses/requests/[requestId]` (approve = `POST /platform/businesses/create`, reject), `/requests`
+(service requests: `?kind=&status=&paid=all|paid|unpaid&cursor=`; `GET /platform/service-requests`, `REQUEST_READ`),
+`/requests/[requestId]` (provision, reject, approve revoke), `/pricing` (`GET/PUT /platform/pricing`; view `PRICING_READ`,
+edit `PRICING_MANAGE`, amounts typed in NPR and sent as integer paisa), `/team`
 (`?view=invitations`). Public: `/accept-invitation?token=` and `/accept/invite/[token]` (the shape the backend
-emails). Subscription, Logs and Analytics are disabled "Soon" items in `components/app_shell/nav-items.ts`.
+emails). Logs and Analytics are disabled "Soon" items in `components/app_shell/nav-items.ts`.
 
 Conventions:
 - The access token is httpOnly, so the browser cannot call the backend. Reads happen in Server Components via
@@ -119,6 +122,22 @@ Conventions:
   (update both together); which permissions a role holds comes from the backend. Gate server-rendered UI with
   `<Can permission=...>` (client wrapper, children can be server components). Pages still rely on the backend
   for enforcement (e.g. `/team` turns a 403 into an explanation).
+- Businesses UI follows `designs/platform_businesses.html`: list (`BusinessesBrowser`: shadcn `Tabs` filter, search,
+  per-row logs dialog), detail (`BranchesCard`, `BranchDetailDialog` with Terminals / Staff tabs,
+  no direct provisioning). Dialogs ignore backdrop clicks (`disablePointerDismissal`) like the mockup.
+- Business/branch/terminal logs: `GET /platform/businesses/:id/audit-logs` (`PlatformPermission.AUDIT_READ`) via
+  `fetchBusinessLogsAction` / `useBusinessLogs`. "Export" builds a CSV in the browser (`lib/csv.ts`: RFC 4180 quoting,
+  formula-injection guard, UTF-8 BOM) with `useLogsCsvExport`, paging through the cursor (capped). The mockup's "Plan" and terminal "version"
+  have no backend source and are intentionally omitted.
+- **No direct provisioning.** The backend removed `POST /platform/businesses/:id/branches` and `.../terminals`; this app
+  has no create-branch/add-terminals UI. Branches and terminals are provisioned from paid service requests
+  (`api/platform-service-requests.ts`, `components/requests/`): `POST /platform/service-requests/:id/provision`
+  (idempotent, `BRANCH_CREATE` for `branch_create`, `TERMINAL_CREATE` for `terminal_create`; the button is disabled with
+  "Payment not verified yet" unless `paymentStatus` and `status` are both `paid`; the backend also answers 409),
+  `.../reject` (`REQUEST_REVIEW`, notes 3-1000), `.../approve-revoke` (idempotent, `REQUEST_REVIEW`, revoke kinds only).
+  Terminal codes are emailed to the owner, never returned. Money is integer paisa end to end (`formatNpr`,
+  `nprInputToPaisa` in `lib/format.ts`).
+- New permission keys (mirror of the backend): `REQUEST_READ`, `REQUEST_REVIEW`, `PRICING_READ`, `PRICING_MANAGE`.
 - `listBusinesses()` calls `GET /platform/businesses`. The backend also keeps `GET /platform` as a deprecated alias;
   this client no longer uses it.
 

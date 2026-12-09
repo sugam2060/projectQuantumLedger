@@ -30,7 +30,6 @@ describe('Terminal, audit-log and profile routes (e2e, no database)', () => {
   const routes = [
     ['get', `${BASE}/terminals`],
     ['patch', `${BASE}/terminals/${TERMINAL_ID}`],
-    ['post', `${BASE}/terminals/${TERMINAL_ID}/revoke`],
     ['post', `${BASE}/terminals/${TERMINAL_ID}/reset-activation`],
     ['get', `${BASE}/audit-logs`],
     ['patch', '/api/v1/authentication/me'],

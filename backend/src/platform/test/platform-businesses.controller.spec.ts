@@ -28,7 +28,6 @@ describe('PlatformBusinessesController', () => {
     provisionBusiness: jest.fn(),
     getBusinessDetails: jest.fn(),
     getBranchDetails: jest.fn(),
-    createBranch: jest.fn(),
     listBusinesses: jest.fn(),
   };
   let controller: PlatformBusinessesController;
@@ -231,45 +230,12 @@ describe('PlatformBusinessesController', () => {
     expect(platformBusiness.provisionBusiness).not.toHaveBeenCalled();
   });
 
-  it('creates branches only for platform users and forwards the audit context', async () => {
-    const result = {
-      branch: { id: 'branch-id', name: 'Main Branch' },
-      terminals: [],
-    };
-    platformBusiness.createBranch.mockResolvedValue(result);
-    const auditContext = {
-      method: 'POST',
-      endpointPath: '/platform/businesses/:businessId/branches',
-    };
-    const handler = PlatformBusinessesController.prototype.createBranch;
-
-    expect(Reflect.getMetadata(IS_PUBLIC_KEY, handler)).not.toBe(true);
-    await expect(
-      controller.createBranch(
-        { businessId: 'business-id' } as never,
-        { name: 'Main Branch', code: 'MAIN' },
-        { clientType: 'web', idempotencyKey: 'key-1' },
-        platformUser(),
-        auditContext,
-      ),
-    ).resolves.toBe(result);
-    expect(platformBusiness.createBranch).toHaveBeenCalledWith(
-      'business-id',
-      { name: 'Main Branch', code: 'MAIN' },
-      'key-1',
-      'platform-user-id',
-      auditContext,
+  it('has no route that creates branches or terminals directly', () => {
+    expect(PlatformBusinessesController.prototype).not.toHaveProperty(
+      'createBranch',
     );
-
-    await expect(
-      controller.createBranch(
-        { businessId: 'business-id' } as never,
-        { name: 'Main Branch', code: 'MAIN' },
-        { clientType: 'web', idempotencyKey: 'key-2' },
-        businessUser,
-        {},
-      ),
-    ).rejects.toBeInstanceOf(ForbiddenException);
-    expect(platformBusiness.createBranch).toHaveBeenCalledTimes(1);
+    expect(PlatformBusinessesController.prototype).not.toHaveProperty(
+      'addTerminals',
+    );
   });
 });

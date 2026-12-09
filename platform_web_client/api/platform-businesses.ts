@@ -5,10 +5,9 @@ import type {
   BranchDetailResponse,
   BusinessDetailResponse,
   BusinessListResponse,
-  CreateBranchResponse,
   ProvisionBusinessResponse,
 } from "@/types/businesses/api";
-import type { CreateBranchFormValues } from "@/types/businesses/schemas";
+import { businessLogsPageSchema, type BusinessLogsPage } from "@/types/businesses/logs";
 
 export async function listBusinesses(page: number, limit: number): Promise<BusinessListResponse> {
   return platformRequest<BusinessListResponse>(`/platform/businesses?page=${page}&limit=${limit}`, {
@@ -40,21 +39,17 @@ export function provisionBusiness(
   );
 }
 
-export function createBranch(
-  businessId: string,
-  values: CreateBranchFormValues,
-  idempotencyKey: string,
-): Promise<CreateBranchResponse> {
-  const terminals = values.terminals.filter((terminal) => terminal.name !== "");
-  return platformRequest<CreateBranchResponse>(`/platform/businesses/${businessId}/branches`, {
-    method: "POST",
-    headers: { "Idempotency-Key": idempotencyKey },
-    body: {
-      name: values.name,
-      code: values.code,
-      ...(values.address ? { address: values.address } : {}),
-      ...(values.contactNumber ? { contactNumber: values.contactNumber } : {}),
-      ...(terminals.length > 0 ? { terminals } : {}),
-    },
-  });
+type LogsScope = { businessId: string; branchId?: string; terminalId?: string; cursor?: string; limit?: number };
+
+export async function listBusinessLogs(scope: LogsScope): Promise<BusinessLogsPage> {
+  const query = new URLSearchParams();
+  if (scope.branchId) query.set("branchId", scope.branchId);
+  if (scope.terminalId) query.set("terminalId", scope.terminalId);
+  if (scope.cursor) query.set("cursor", scope.cursor);
+  query.set("limit", String(scope.limit ?? 50));
+  const raw = await platformRequest<unknown>(
+    `/platform/businesses/${scope.businessId}/audit-logs?${query.toString()}`,
+    { returnTo: `/businesses/${scope.businessId}` },
+  );
+  return businessLogsPageSchema.parse(raw);
 }

@@ -81,7 +81,7 @@ describe('authorization (real database)', () => {
       expect(rows).toEqual([
         { key: 'accountant', grants: 4 },
         { key: 'admin', grants: PERMISSION_KEYS.length },
-        { key: 'branch-manager', grants: 12 },
+        { key: 'branch-manager', grants: 13 },
         { key: 'cashier', grants: 3 },
         { key: 'inventory-manager', grants: 3 },
         { key: 'viewer', grants: 5 },

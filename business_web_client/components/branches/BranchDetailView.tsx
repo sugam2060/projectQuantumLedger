@@ -3,6 +3,7 @@ import { MdOutlineArrowBack } from "react-icons/md";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { buttonVariants } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format";
+import { RequestBranchRevocation } from "@/components/requests/RequestBranchRevocation";
 import { Can } from "@/components/shared/Can";
 import { Permission } from "@/lib/permissions";
 import type { BranchDetail } from "@/types/shared/api";
@@ -76,6 +77,14 @@ export function BranchDetailView({ detail }: { detail: BranchDetail }) {
           </Can>
         </section>
       </div>
+
+      {branch.status === "active" ? (
+        <section aria-labelledby="branch-revoke" className="flex flex-col gap-gutter-sm rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-gutter-lg">
+          <h3 id="branch-revoke" className="font-title text-title-md text-light-primary">Close this branch</h3>
+          <p className="max-w-[60ch] font-body text-body-sm text-light-on-surface-variant">Branches are revoked by the Fortis team after review. Submit a request with the reason.</p>
+          <RequestBranchRevocation branchId={branch.id} branchName={branch.name} />
+        </section>
+      ) : null}
     </>
   );
 }

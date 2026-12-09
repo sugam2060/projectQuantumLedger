@@ -37,7 +37,6 @@ function setup() {
     listPage: jest.fn<(...a: unknown[]) => Promise<unknown[]>>(),
     findById: jest.fn<(...a: unknown[]) => Promise<unknown>>(),
     update: jest.fn<(...a: unknown[]) => Promise<unknown>>(),
-    revoke: jest.fn<(...a: unknown[]) => Promise<string>>(),
   };
   const audit = { insertUserEvent: jest.fn() };
   const service = new TerminalsService(repository as never, audit as never);
@@ -170,58 +169,5 @@ describe('TerminalsService.updateTerminal', () => {
     await expect(
       service.updateTerminal(BUSINESS, TERMINAL, { name: 'x' }, user),
     ).rejects.toThrow(ForbiddenException);
-  });
-});
-
-describe('TerminalsService.revokeTerminal', () => {
-  it('revokes through the SQL function and audits once', async () => {
-    const { service, repository, audit } = setup();
-    repository.findById
-      .mockResolvedValueOnce(row())
-      .mockResolvedValueOnce(row({ status: 'revoked', revokedAt: new Date() }));
-    repository.revoke.mockResolvedValue('ok');
-    const result = await service.revokeTerminal(BUSINESS, TERMINAL, user);
-    expect(repository.revoke).toHaveBeenCalledWith(TX, BUSINESS, TERMINAL);
-    expect(result.status).toBe('revoked');
-    expect(audit.insertUserEvent).toHaveBeenCalledWith(
-      TX,
-      expect.objectContaining({
-        eventType: 'TERMINAL_REVOKED',
-        metadata: { terminalId: TERMINAL, branchId: BRANCH },
-      }),
-    );
-  });
-
-  it('is idempotent and silent for an already revoked terminal', async () => {
-    const { service, repository, audit } = setup();
-    const revoked = row({ status: 'revoked', revokedAt: new Date() });
-    repository.findById.mockResolvedValue(revoked);
-    repository.revoke.mockResolvedValue('ok');
-    await expect(
-      service.revokeTerminal(BUSINESS, TERMINAL, user),
-    ).resolves.toMatchObject({ status: 'revoked' });
-    expect(audit.insertUserEvent).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ['not_found', NotFoundException],
-    ['forbidden', ForbiddenException],
-  ])('maps the %s outcome', async (outcome, error) => {
-    const { service, repository, audit } = setup();
-    repository.findById.mockResolvedValue(row());
-    repository.revoke.mockResolvedValue(outcome);
-    await expect(
-      service.revokeTerminal(BUSINESS, TERMINAL, user),
-    ).rejects.toThrow(error);
-    expect(audit.insertUserEvent).not.toHaveBeenCalled();
-  });
-
-  it('404s an unknown terminal before calling the function', async () => {
-    const { service, repository } = setup();
-    repository.findById.mockResolvedValue(undefined);
-    await expect(
-      service.revokeTerminal(BUSINESS, TERMINAL, user),
-    ).rejects.toThrow(NotFoundException);
-    expect(repository.revoke).not.toHaveBeenCalled();
   });
 });

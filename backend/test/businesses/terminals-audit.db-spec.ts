@@ -10,7 +10,6 @@ import {
   createPlatformUser,
   createTerminal,
   createUser,
-  TEST_DEVICE_KEY,
   TEST_PASSWORD,
 } from '../database/helpers/factories';
 import { closePools, owner, truncateAll } from '../database/helpers/test-db';
@@ -231,10 +230,10 @@ describe('terminals, audit logs and profile (real database)', () => {
         .set(t.auth)
         .send({ name: 'x' })
         .expect(409);
-      await http
-        .post(`${t.base}/terminals/${t.terminalId}/revoke`)
-        .set(t.auth)
-        .expect(200);
+      await owner().query(
+        "UPDATE terminals SET status = 'revoked', revoked_at = now() WHERE id = $1",
+        [t.terminalId],
+      );
       await http
         .patch(`${t.base}/terminals/${t.terminalId}`)
         .set(t.auth)
@@ -263,105 +262,18 @@ describe('terminals, audit logs and profile (real database)', () => {
     });
   });
 
-  describe('POST /businesses/:id/terminals/:terminalId/revoke', () => {
-    it('revokes for good: sign-in, refresh and re-activation all stop', async () => {
+  describe('terminal revocation is platform-only', () => {
+    it('has no business route to revoke a terminal', async () => {
       const t = await tenant();
-      const login = await http
-        .post(`${API}/authentication/terminal-login`)
-        .set('x-client-type', 'desktop')
-        .send({
-          email: t.owner.email,
-          password: TEST_PASSWORD,
-          terminalId: t.terminalId,
-          deviceKey: TEST_DEVICE_KEY,
-        })
-        .expect(200);
-
-      const revoked = await http
-        .post(`${t.base}/terminals/${t.terminalId}/revoke`)
-        .set(t.auth)
-        .expect(200);
-      expect(revoked.body).toMatchObject({
-        id: t.terminalId,
-        status: 'revoked',
-        revokedAt: expect.any(String),
-      });
-
-      await http
-        .post(`${API}/authentication/refresh`)
-        .set('x-client-type', 'desktop')
-        .set('x-terminal-id', t.terminalId)
-        .send({ refreshToken: login.body.refreshToken })
-        .expect(401);
-      await http
-        .post(`${API}/authentication/terminal-login`)
-        .set('x-client-type', 'desktop')
-        .send({
-          email: t.owner.email,
-          password: TEST_PASSWORD,
-          terminalId: t.terminalId,
-          deviceKey: TEST_DEVICE_KEY,
-        })
-        .expect(401);
-      await http
-        .post(`${t.base}/branches/${t.branchId}/terminals/activate`)
-        .set(t.auth)
-        .send({
-          terminalCode: (
-            await owner().query(
-              'SELECT terminal_code FROM terminals WHERE id = $1',
-              [t.terminalId],
-            )
-          ).rows[0].terminal_code,
-        })
-        .expect(409);
-
-      // The owner's browser session is not tied to the terminal and keeps working.
-      await http.get(`${t.base}/terminals`).set(t.auth).expect(200);
-
-      const again = await http
-        .post(`${t.base}/terminals/${t.terminalId}/revoke`)
-        .set(t.auth)
-        .expect(200);
-      expect(again.body.revokedAt).toBe(revoked.body.revokedAt);
-      const events = await owner().query(
-        "SELECT 1 FROM access_logs WHERE event_type = 'TERMINAL_REVOKED'",
-      );
-      expect(events.rowCount).toBe(1);
-    });
-
-    it('needs terminal:revoke and never crosses businesses', async () => {
-      const t = await tenant();
-      const cashier = await member(t.businessId, 'cashier');
       await http
         .post(`${t.base}/terminals/${t.terminalId}/revoke`)
-        .set(cashier)
-        .expect(403);
-      await http
-        .post(`${t.base}/terminals/${t.other.terminalId}/revoke`)
         .set(t.auth)
         .expect(404);
-      await http
-        .post(`${t.base}/terminals/nope/revoke`)
-        .set(t.auth)
-        .expect(400);
       const { rows } = await owner().query(
-        'SELECT status FROM terminals WHERE id = ANY($1)',
-        [[t.terminalId, t.other.terminalId]],
+        'SELECT status FROM terminals WHERE id = $1',
+        [t.terminalId],
       );
-      expect(rows.map((r) => r.status)).toEqual(['active', 'active']);
-    });
-
-    it('revokes a terminal that was never activated', async () => {
-      const t = await tenant();
-      const response = await http
-        .post(`${t.base}/terminals/${t.inactive}/revoke`)
-        .set(t.auth)
-        .expect(200);
-      expect(response.body).toMatchObject({
-        status: 'revoked',
-        terminalCode: null,
-      });
+      expect(rows[0].status).toBe('active');
     });
   });
 
@@ -377,10 +289,6 @@ describe('terminals, audit logs and profile (real database)', () => {
         .set(t.auth)
         .send({ name: 'B' })
         .expect(200);
-      await http
-        .post(`${t.base}/terminals/${t.inactive}/revoke`)
-        .set(t.auth)
-        .expect(200);
     }
 
     it('returns the business trail newest first with the documented fields', async () => {
@@ -394,12 +302,11 @@ describe('terminals, audit logs and profile (real database)', () => {
         (i: { eventType: string }) => i.eventType,
       );
       expect(types).toEqual([
-        'TERMINAL_REVOKED',
         'TERMINAL_UPDATED',
         'TERMINAL_UPDATED',
         'USER_LOGIN_SUCCESS',
       ]);
-      expect(response.body.items[1]).toEqual({
+      expect(response.body.items[0]).toEqual({
         id: expect.any(String),
         eventType: 'TERMINAL_UPDATED',
         userId: t.owner.id,

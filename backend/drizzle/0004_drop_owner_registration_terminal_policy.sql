@@ -1,0 +1,1 @@
+DROP POLICY "terminals_owner_registration_activate" ON "terminals" CASCADE;

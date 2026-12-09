@@ -43,6 +43,12 @@ export const platformAuditLogs = pgTable(
       table.createdAt,
     ),
     index('platform_audit_logs_request_idx').on(table.requestId),
+    // Keyset pagination of a business's platform audit trail (newest first).
+    index('platform_audit_logs_business_created_idx').on(
+      table.businessId,
+      table.createdAt.desc(),
+      table.id.desc(),
+    ),
     pgPolicy('platform_audit_logs_select', {
       for: 'select',
       to: 'fortis_app',

@@ -65,14 +65,15 @@ function updateStaff(
   });
 }
 
+/** app.platform_revoke_terminal as the given session settings, committed so effects can be inspected. */
 function revokeTerminal(
-  userId: string,
+  settings: Record<string, string>,
   businessId: string,
   terminalId: string,
 ): Promise<string> {
-  return asApp({ 'app.user_id': userId }, async (client) => {
+  return asApp(settings, async (client) => {
     const { rows } = await client.query<{ outcome: string }>(
-      'SELECT app.revoke_terminal($1, $2) AS outcome',
+      'SELECT app.platform_revoke_terminal($1, $2) AS outcome',
       [businessId, terminalId],
     );
     await client.query('COMMIT');
@@ -80,6 +81,26 @@ function revokeTerminal(
     return rows[0].outcome;
   });
 }
+
+function revokeBranch(
+  settings: Record<string, string>,
+  businessId: string,
+  branchId: string,
+): Promise<string> {
+  return asApp(settings, async (client) => {
+    const { rows } = await client.query<{ outcome: string }>(
+      'SELECT app.platform_revoke_branch($1, $2) AS outcome',
+      [businessId, branchId],
+    );
+    await client.query('COMMIT');
+    await client.query('BEGIN');
+    return rows[0].outcome;
+  });
+}
+
+const asStaff = (id: string): Record<string, string> => ({
+  'app.platform_user_id': id,
+});
 
 describe('Round 1 SQL: staff management function', () => {
   beforeEach(truncateAll);
@@ -258,7 +279,8 @@ describe('Round 1 SQL: terminals', () => {
       roleId: await systemRole('branch-manager'),
       branchId: world.branchId,
     });
-    return { ...world, branch2, terminal2, cashier, manager };
+    const staff = await createPlatformUser();
+    return { ...world, branch2, terminal2, cashier, manager, staff };
   }
 
   const statusOf = async (id: string) =>
@@ -269,7 +291,7 @@ describe('Round 1 SQL: terminals', () => {
       )
     ).rows[0];
 
-  describe('app.revoke_terminal', () => {
+  describe('app.platform_revoke_terminal', () => {
     it('revokes the terminal and ends only its sessions', async () => {
       const t = await tenant();
       const onTerminal = await insertSession({
@@ -282,9 +304,9 @@ describe('Round 1 SQL: terminals', () => {
       });
       const web = await insertSession({ userId: t.owner.id });
 
-      expect(await revokeTerminal(t.owner.id, t.businessId, t.terminalId)).toBe(
-        'ok',
-      );
+      expect(
+        await revokeTerminal(asStaff(t.staff.id), t.businessId, t.terminalId),
+      ).toBe('ok');
       const row = await statusOf(t.terminalId);
       expect(row.status).toBe('revoked');
       expect(row.revoked_at).not.toBeNull();
@@ -295,45 +317,120 @@ describe('Round 1 SQL: terminals', () => {
 
     it('is idempotent and keeps the first revocation time', async () => {
       const t = await tenant();
-      await revokeTerminal(t.owner.id, t.businessId, t.terminalId);
+      await revokeTerminal(asStaff(t.staff.id), t.businessId, t.terminalId);
       const first = (await statusOf(t.terminalId)).revoked_at;
-      expect(await revokeTerminal(t.owner.id, t.businessId, t.terminalId)).toBe(
-        'ok',
-      );
+      expect(
+        await revokeTerminal(asStaff(t.staff.id), t.businessId, t.terminalId),
+      ).toBe('ok');
       expect((await statusOf(t.terminalId)).revoked_at).toEqual(first);
     });
 
-    it('needs terminal:revoke at the terminal branch', async () => {
+    it('is for platform staff only: business users, even owners, are forbidden', async () => {
       const t = await tenant();
-      expect(
-        await revokeTerminal(t.cashier.id, t.businessId, t.terminalId),
-      ).toBe('forbidden');
-      expect(
-        await revokeTerminal(t.manager.id, t.businessId, t.terminal2),
-      ).toBe('forbidden');
+      for (const user of [t.owner, t.manager, t.cashier]) {
+        expect(
+          await revokeTerminal(
+            { 'app.user_id': user.id },
+            t.businessId,
+            t.terminalId,
+          ),
+        ).toBe('forbidden');
+      }
+      expect(await revokeTerminal({}, t.businessId, t.terminalId)).toBe(
+        'forbidden',
+      );
       expect((await statusOf(t.terminalId)).status).toBe('active');
-      expect(
-        await revokeTerminal(t.manager.id, t.businessId, t.terminalId),
-      ).toBe('ok');
     });
 
-    it('does not reveal or touch terminals of another business', async () => {
+    it('does not touch a disabled staff account request or another business', async () => {
       const t = await tenant();
       const other = await createBusinessWithOwner();
       expect(
-        await revokeTerminal(t.owner.id, t.businessId, other.terminalId),
+        await revokeTerminal(
+          asStaff(t.staff.id),
+          t.businessId,
+          other.terminalId,
+        ),
       ).toBe('not_found');
-      expect(
-        await revokeTerminal(t.owner.id, other.businessId, other.terminalId),
-      ).toBe('forbidden');
       expect((await statusOf(other.terminalId)).status).toBe('active');
+      const disabled = await createPlatformUser({ status: 'disabled' });
+      expect(
+        await revokeTerminal(asStaff(disabled.id), t.businessId, t.terminalId),
+      ).toBe('forbidden');
     });
 
     it('revokes terminals that were never activated', async () => {
       const t = await tenant();
       const fresh = await createTerminal(t.businessId, t.branchId, 'inactive');
-      expect(await revokeTerminal(t.owner.id, t.businessId, fresh)).toBe('ok');
+      expect(
+        await revokeTerminal(asStaff(t.staff.id), t.businessId, fresh),
+      ).toBe('ok');
       expect((await statusOf(fresh)).status).toBe('revoked');
+    });
+
+    it('no longer exists as a business-facing function', async () => {
+      const { rows } = await owner().query(
+        `SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+          WHERE n.nspname = 'app' AND p.proname = 'revoke_terminal'`,
+      );
+      expect(rows).toEqual([]);
+    });
+  });
+
+  describe('app.platform_revoke_branch', () => {
+    const branchState = async (id: string) =>
+      (
+        await owner().query<{ is_active: boolean }>(
+          'SELECT is_active FROM branches WHERE id = $1',
+          [id],
+        )
+      ).rows[0];
+
+    it('deactivates the branch, revokes all its terminals and ends their sessions', async () => {
+      const t = await tenant();
+      const second = await createTerminal(t.businessId, t.branchId);
+      const session = await insertSession({
+        userId: t.owner.id,
+        terminalId: t.terminalId,
+      });
+      const elsewhere = await insertSession({
+        userId: t.owner.id,
+        terminalId: t.terminal2,
+      });
+
+      expect(
+        await revokeBranch(asStaff(t.staff.id), t.businessId, t.branchId),
+      ).toBe('ok');
+      expect((await branchState(t.branchId)).is_active).toBe(false);
+      expect((await statusOf(t.terminalId)).status).toBe('revoked');
+      expect((await statusOf(second)).status).toBe('revoked');
+      expect(await revokedAt(session)).not.toBeNull();
+      // another branch is untouched
+      expect((await branchState(t.branch2)).is_active).toBe(true);
+      expect((await statusOf(t.terminal2)).status).toBe('active');
+      expect(await revokedAt(elsewhere)).toBeNull();
+    });
+
+    it('is idempotent, platform-only and scoped to the business', async () => {
+      const t = await tenant();
+      const other = await createBusinessWithOwner();
+      expect(
+        await revokeBranch(asStaff(t.staff.id), t.businessId, t.branchId),
+      ).toBe('ok');
+      expect(
+        await revokeBranch(asStaff(t.staff.id), t.businessId, t.branchId),
+      ).toBe('ok');
+      expect(
+        await revokeBranch(
+          { 'app.user_id': t.owner.id },
+          t.businessId,
+          t.branch2,
+        ),
+      ).toBe('forbidden');
+      expect(
+        await revokeBranch(asStaff(t.staff.id), t.businessId, other.branchId),
+      ).toBe('not_found');
+      expect((await branchState(other.branchId)).is_active).toBe(true);
     });
   });
 
@@ -381,7 +478,7 @@ describe('Round 1 SQL: terminals', () => {
 
     it('does not let terminal:update reopen a revoked or touch an inactive terminal', async () => {
       const t = await tenant();
-      await revokeTerminal(t.owner.id, t.businessId, t.terminalId);
+      await revokeTerminal(asStaff(t.staff.id), t.businessId, t.terminalId);
       const inactive = await createTerminal(
         t.businessId,
         t.branchId,
@@ -434,7 +531,7 @@ describe('Round 1 SQL: terminals', () => {
             ).rowCount,
         );
       expect(await lookup()).toBe(1);
-      await revokeTerminal(t.owner.id, t.businessId, t.terminalId);
+      await revokeTerminal(asStaff(t.staff.id), t.businessId, t.terminalId);
       expect(await lookup()).toBe(0);
     });
   });

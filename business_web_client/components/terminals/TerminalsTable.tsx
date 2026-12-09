@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { MdOutlineMoreHoriz, MdOutlinePointOfSale } from "react-icons/md";
 import { ApiError } from "@/api/errors";
 import { usePermissions } from "@/hooks/usePermissions";
+import { RevocationDialog } from "@/components/requests/RevocationDialog";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { TextField } from "@/components/shared/FormFields";
@@ -14,14 +15,14 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useActivateTerminal, useResetTerminalActivation, useRevokeTerminal, useUpdateTerminal } from "@/hooks/useTerminalMutations";
+import { useActivateTerminal, useResetTerminalActivation, useUpdateTerminal } from "@/hooks/useTerminalMutations";
 import { formatDateTime } from "@/lib/format";
 import { Permission } from "@/lib/permissions";
 import type { Branch, Terminal } from "@/types/shared/api";
 import { renameTerminalFormSchema } from "@/types/terminals/schemas";
 
 type Props = { terminals: Terminal[]; branches: Branch[]; filtered: boolean };
-type Dialogs = { kind: "rename" | "revoke" | "activate" | "reset"; terminal: Terminal } | null;
+type Dialogs = { kind: "rename" | "revoke_request" | "activate" | "reset"; terminal: Terminal } | null;
 
 const messageOf = (error: Error, fallback: string) => (error instanceof ApiError && error.message ? error.message : fallback);
 
@@ -30,7 +31,6 @@ export function TerminalsTable({ terminals, branches, filtered }: Props) {
   const [dialog, setDialog] = useState<Dialogs>(null);
   const [error, setError] = useState<string>();
   const update = useUpdateTerminal();
-  const revoke = useRevokeTerminal();
   const activate = useActivateTerminal();
   const reset = useResetTerminalActivation();
 
@@ -47,7 +47,7 @@ export function TerminalsTable({ terminals, branches, filtered }: Props) {
   const branchName = (id: string) => branches.find((branch) => branch.id === id)?.name ?? "Unknown branch";
   const close = () => { setDialog(null); setError(undefined); };
   const canUpdate = access.can(Permission.TERMINAL_UPDATE);
-  const canRevoke = access.can(Permission.TERMINAL_REVOKE);
+  const canRequestRevoke = access.can(Permission.REQUEST_CREATE);
   const canActivate = access.can(Permission.TERMINAL_ACTIVATE);
 
   const setStatus = (terminal: Terminal, status: "active" | "maintenance") =>
@@ -71,7 +71,7 @@ export function TerminalsTable({ terminals, branches, filtered }: Props) {
           <TableBody>
             {terminals.map((terminal) => {
               const live = terminal.status !== "revoked";
-              const hasActions = live && (canUpdate || canRevoke || (canActivate && terminal.status === "inactive"));
+              const hasActions = live && (canUpdate || canRequestRevoke || (canActivate && terminal.status === "inactive"));
               return (
                 <TableRow key={terminal.id}>
                   <TableCell className="font-label text-label-lg text-light-on-surface">{terminal.name}</TableCell>
@@ -91,14 +91,14 @@ export function TerminalsTable({ terminals, branches, filtered }: Props) {
                           ) : null}
                           {canUpdate ? <DropdownMenuItem onClick={() => setDialog({ kind: "rename", terminal })}>Rename…</DropdownMenuItem> : null}
                           {canUpdate && terminal.status === "active" ? <DropdownMenuItem onClick={() => setStatus(terminal, "maintenance")}>Set to maintenance</DropdownMenuItem> : null}
-                          {canUpdate && terminal.status === "maintenance" ? <DropdownMenuItem onClick={() => setStatus(terminal, "active")}>Set to active</DropdownMenuItem> : null}
+                          {canUpdate && terminal.status === "maintenance" ? <DropdownMenuItem onClick={() => setStatus(terminal, "active")}>Mark active</DropdownMenuItem> : null}
                           {canUpdate && (terminal.status === "active" || terminal.status === "maintenance") ? (
                             <DropdownMenuItem onClick={() => setDialog({ kind: "reset", terminal })}>Reset activation…</DropdownMenuItem>
                           ) : null}
-                          {canRevoke ? (
+                          {canRequestRevoke ? (
                             <>
                               <DropdownMenuSeparator />
-                              <DropdownMenuItem variant="destructive" onClick={() => setDialog({ kind: "revoke", terminal })}>Revoke…</DropdownMenuItem>
+                              <DropdownMenuItem variant="destructive" onClick={() => setDialog({ kind: "revoke_request", terminal })}>Request revocation…</DropdownMenuItem>
                             </>
                           ) : null}
                         </DropdownMenuContent>
@@ -124,18 +124,10 @@ export function TerminalsTable({ terminals, branches, filtered }: Props) {
         }}
       />
 
-      <ConfirmDialog
-        open={dialog?.kind === "revoke"}
-        onOpenChange={(open) => { if (!open) close(); }}
-        title={`Revoke ${dialog?.terminal.name ?? "terminal"}?`}
-        description="Every session on this terminal ends and it can no longer sign in. A revoked terminal cannot be activated again."
-        confirmLabel="Revoke terminal"
-        pending={revoke.isPending}
-        error={error}
-        onConfirm={() => {
-          if (dialog?.kind !== "revoke") return;
-          revoke.mutate(dialog.terminal.id, { onSuccess: close, onError: (failure) => setError(messageOf(failure, "Could not revoke the terminal.")) });
-        }}
+      <RevocationDialog
+        target={dialog?.kind === "revoke_request" ? { kind: "terminal_revoke", terminalId: dialog.terminal.id } : null}
+        name={dialog?.terminal.name ?? "terminal"}
+        onClose={close}
       />
 
       <ConfirmDialog

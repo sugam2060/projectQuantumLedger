@@ -466,10 +466,15 @@ BEGIN
 END;
 $$;
 
--- Revokes a terminal: status revoked, every session bound to it ended. Needs
--- terminal:revoke at the terminal's branch. Revoking a revoked terminal is ok.
--- Outcomes: ok | not_found | forbidden.
-CREATE OR REPLACE FUNCTION app.revoke_terminal(
+-- Terminals and branches are revoked by Fortis staff only, after a business asked
+-- for it through a service request (businesses no longer hold terminal:revoke).
+-- The old business-facing app.revoke_terminal is dropped.
+DROP FUNCTION IF EXISTS app.revoke_terminal(uuid, uuid);
+
+-- Revokes a terminal: status revoked, device binding cleared, every session bound
+-- to it ended. Platform staff only. Revoking a revoked terminal is ok (the first
+-- revocation time is kept). Outcomes: ok | not_found | forbidden.
+CREATE OR REPLACE FUNCTION app.platform_revoke_terminal(
   p_business_id uuid,
   p_terminal_id uuid
 )
@@ -477,18 +482,15 @@ RETURNS text
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $$
-DECLARE
-  v_branch_id uuid;
 BEGIN
-  SELECT t.branch_id INTO v_branch_id
-    FROM public.terminals t
+  IF NOT app.is_platform_user() THEN
+    RETURN 'forbidden';
+  END IF;
+  PERFORM 1 FROM public.terminals t
    WHERE t.id = p_terminal_id AND t.business_id = p_business_id
    FOR UPDATE;
   IF NOT FOUND THEN
     RETURN 'not_found';
-  END IF;
-  IF NOT app.has_permission(p_business_id, v_branch_id, 'terminal:revoke') THEN
-    RETURN 'forbidden';
   END IF;
 
   UPDATE public.terminals t
@@ -498,6 +500,48 @@ BEGIN
 
   UPDATE public.sessions s SET revoked_at = pg_catalog.now()
    WHERE s.terminal_id = p_terminal_id AND s.revoked_at IS NULL;
+  RETURN 'ok';
+END;
+$$;
+
+-- Deactivates a branch (is_active = false) and revokes every terminal in it, ending
+-- their sessions. Platform staff only. Repeating it is ok.
+-- Outcomes: ok | not_found | forbidden.
+CREATE OR REPLACE FUNCTION app.platform_revoke_branch(
+  p_business_id uuid,
+  p_branch_id uuid
+)
+RETURNS text
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF NOT app.is_platform_user() THEN
+    RETURN 'forbidden';
+  END IF;
+  PERFORM 1 FROM public.branches b
+   WHERE b.id = p_branch_id AND b.business_id = p_business_id
+   FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN 'not_found';
+  END IF;
+
+  UPDATE public.branches b
+     SET is_active = false, updated_at = pg_catalog.now()
+   WHERE b.id = p_branch_id AND b.is_active;
+
+  UPDATE public.sessions s SET revoked_at = pg_catalog.now()
+   WHERE s.revoked_at IS NULL
+     AND s.terminal_id IN (
+       SELECT t.id FROM public.terminals t
+        WHERE t.branch_id = p_branch_id AND t.business_id = p_business_id
+     );
+
+  UPDATE public.terminals t
+     SET status = 'revoked', revoked_at = pg_catalog.now(), updated_at = pg_catalog.now(),
+         device_key_hash = NULL
+   WHERE t.branch_id = p_branch_id AND t.business_id = p_business_id
+     AND t.status <> 'revoked';
   RETURN 'ok';
 END;
 $$;

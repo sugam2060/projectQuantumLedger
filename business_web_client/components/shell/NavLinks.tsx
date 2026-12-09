@@ -8,6 +8,7 @@ import {
   MdOutlineGroup,
   MdOutlineHome,
   MdOutlinePointOfSale,
+  MdOutlineReceiptLong,
   MdOutlineSettings,
   MdOutlineStorefront,
 } from "react-icons/md";
@@ -21,6 +22,7 @@ const ICONS: Record<NavIconKey, IconType> = {
   branches: MdOutlineStorefront,
   team: MdOutlineGroup,
   terminals: MdOutlinePointOfSale,
+  requests: MdOutlineReceiptLong,
   audit: MdOutlineHistory,
   settings: MdOutlineSettings,
 };

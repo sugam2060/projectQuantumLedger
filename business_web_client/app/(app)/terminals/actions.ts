@@ -1,6 +1,6 @@
 "use server";
 
-import { activateTerminal, resetTerminalActivation, revokeTerminal, updateTerminal } from "@/api/terminals";
+import { activateTerminal, resetTerminalActivation, updateTerminal } from "@/api/terminals";
 import { invalidInput, runAction } from "@/lib/action";
 import { getAppContext } from "@/lib/auth/context";
 import type { ActionResult } from "@/types/shared/action";
@@ -15,13 +15,6 @@ export async function updateTerminalAction(input: unknown): Promise<ActionResult
   const { businessId } = await getAppContext();
   const { terminalId, ...body } = parsed.data;
   return runAction(() => updateTerminal(businessId, terminalId, body));
-}
-
-export async function revokeTerminalAction(input: unknown): Promise<ActionResult<Terminal>> {
-  const parsed = terminalIdSchema.safeParse(input);
-  if (!parsed.success) return invalidInput;
-  const { businessId } = await getAppContext();
-  return runAction(() => revokeTerminal(businessId, parsed.data.terminalId));
 }
 
 export async function activateTerminalAction(input: unknown): Promise<ActionResult<{ id: string; name: string; status: string }>> {

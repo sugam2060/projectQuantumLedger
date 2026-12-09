@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { app, BrowserWindow, dialog, Menu } from 'electron';
 import started from 'electron-squirrel-startup';
 import { BackendClient } from './backend/backend-client';
@@ -8,7 +11,19 @@ import { hardenDefaultSession, lockDownWebContents } from './security';
 import { SessionService } from './services/session-service';
 import { TerminalService } from './services/terminal-service';
 import { AppStore } from './store/app-store';
+import { cleanUpOnUninstall, USER_DATA_FOLDER_NAME } from './uninstall-cleanup';
 import { createMainWindow } from './window';
+
+// On uninstall Squirrel runs the app with --squirrel-uninstall. Wipe userData
+// (activation, encrypted store, caches) first, synchronously, because the
+// handler below quits the process. Updates (--squirrel-updated etc.) keep it.
+// The path is built from appData rather than getName() so it cannot drift.
+cleanUpOnUninstall({
+  argv: process.argv,
+  userDataPath: path.join(app.getPath('appData'), USER_DATA_FOLDER_NAME),
+  homeDir: os.homedir(),
+  remove: fs.rmSync,
+});
 
 // Handle creating/removing shortcuts on Windows when installing/uninstalling.
 if (started) {

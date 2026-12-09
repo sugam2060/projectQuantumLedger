@@ -121,6 +121,16 @@ building for those platforms.
 
 userData is `%APPDATA%\<productName>` (`Fortis POS`).
 
+**Uninstall cleanup (Windows).** Squirrel runs the app with `--squirrel-uninstall`; `src/process/main.ts` then calls
+`cleanUpOnUninstall` (`src/process/uninstall-cleanup.ts`, pure, injected deps, unit-tested) before the
+`electron-squirrel-startup` quit. It synchronously deletes the whole userData folder (secure store, app state, Local
+Storage, caches) so a reinstall starts at activation. Only `--squirrel-uninstall` triggers it; `--squirrel-updated`,
+`--squirrel-obsolete` and `--squirrel-install` keep the activated terminal. It refuses an empty path, a drive root,
+the home directory, or a path not ending in `Fortis POS`, is best-effort, never throws and logs no paths.
+The deb, rpm and zip makers have no per-user uninstall hook, so Linux leaves `~/.config/Fortis POS` and macOS leaves
+`~/Library/Application Support/Fortis POS`. The backend still marks the terminal active after an uninstall, so a
+fresh install is rejected (409 "already activated on another device") until a manager runs `reset-activation`.
+
 ### Activated = terminal + deviceKey AND terminalCode
 
 **Without `terminalCode` the sign-in screen must never render.** `TerminalService.getState()` reports activated only

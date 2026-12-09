@@ -448,6 +448,9 @@ for a non-platform user; 404 when the business does not exist. **Success:** 200.
 }
 ```
 
+**Console additions:** each item of `GET /platform/businesses` also returns `city`, `country` (from `addressDetails`, nullable), `branchCount` and `terminalCounts` (`total`, `active`, `inactive`, `maintenance`, `revoked`). `GET /platform/business/{business_id}`: each branch also has `managerName` (active `branch-manager` member, else null) and `terminalCounts`. `GET /platform/business/{business_id}/{branch_id}`: `terminalCounts` includes `revoked`, each terminal carries `lastActiveAt`.
+
+
 ### `POST /api/v1/platform/businesses/request`
 
 **Description:** Submits a public business workspace provisioning request for
@@ -586,7 +589,7 @@ replays the original response. **Success:** 200.
 **Description:** Registers the invited business owner using the emailed,
 single-use redemption code. Creates a new user or verifies the password for an
 existing account, adds an owner membership with no role and no branch
-assignment, then activates the business and the initial terminal using the business ID, branch ID, and terminal code included in the redemption email. It returns the initial terminal IDs for the existing terminal-based login flow.
+assignment, then activates the business. It does **not** activate any terminal: the initial terminal stays `inactive` and is activated later by the desktop app with its terminal code (`POST /businesses/{businessId}/branches/{branchId}/terminals/activate`). The body takes `email`, `name`, `password`, `redeemCode`, `businessId` only.
 **Auth:** public; only `x-client-type: web` is accepted. **Rate limit:** 10
 requests per hour. **Errors:** 400 for invalid registration data or client
 type; 401 for an invalid, expired, consumed, email-mismatched code or invalid
@@ -610,9 +613,7 @@ one-time. **Success:** 201.
       "name": "Example Owner",
       "password": "<redacted>",
       "redeemCode": "<code-from-email>",
-      "businessId": "<business-id-from-email>",
-      "branchId": "<branch-id-from-email>",
-      "terminalCode": "<terminal-code-from-email>"
+      "businessId": "<business-id-from-email>"
     }
   },
   "responseData": {
@@ -623,10 +624,7 @@ one-time. **Success:** 201.
       "businessId": "8b6dd8d2-53d4-4f52-87a1-5e8187423d56",
       "isOwner": true,
       "roleId": null,
-      "branchId": null,
-      "initialTerminalId": "6f806a43-405a-44e8-81be-27a68379c646",
-      "initialBranchId": "01234567-89ab-4cde-8f01-23456789abcd",
-      "initialDeviceKey": "43-character base64url string, shown once"
+      "branchId": null
     }
   }
 }
@@ -972,56 +970,19 @@ for an unexpected database failure.
 }
 ```
 
-### `POST /api/v1/platform/businesses/{businessId}/branches`
+### `GET /api/v1/platform/businesses/{businessId}/audit-logs`  (`platform:audit:read`)
 
-**Description:** Creates a branch and its terminals for an existing business.
-The platform user may provide `terminals: [{ "name": "..." }]` to create one
-or more named terminals. When omitted, one inactive `Initial Terminal` is created. Each terminal receives a cryptographically random `POS-` activation code, unique per branch. The active business owner receives a styled email with branch details and each terminal name, ID, and activation code. **Auth:** signed-in platform user only;
-`x-client-type` must be `web`. **Headers:** `Authorization`, `Content-Type:
-application/json`, `Idempotency-Key`, and `x-client-type`. **Idempotency:**
-required and actor-scoped; repeating the same key and request replays the saved
-response. Reusing the key with a different payload or an in-progress operation
-returns 409. **Audit:** required; branch, terminals, and audit event are created
-atomically. **Errors:** 400 for invalid fields/headers, 401 when signed out,
-403 for a non-platform user, 404 if the business does not exist, 409 for a
-branch code already used by that business or an idempotency conflict, 503 for
-unexpected database or Redis failures. **Success:** 201 with branch ID/name and
-created inactive terminal IDs, names, and generated activation codes.
+**Description:** Newest-first keyset page of everything recorded about a business: platform staff actions (`platform_audit_logs`, matched by `business_id`; branch/terminal via `metadata.branchId` / `initialBranchId` / `terminalIds`) merged with `access_logs`. **Auth:** platform token (all roles); `x-client-type` web/mobile/desktop. **Query:** `branchId`, `terminalId`, `action` (exact; platform action or access event type), `from`, `to` (ISO with timezone), `limit` (1-100, default 20), `cursor` (bound to the filters; a cursor from other filters is 400). **Errors:** 400, 401, 403, 404 unknown business. Reads are not audited.
 
 ```json
 {
-  "phase": 1,
-  "endpoint": "POST /platform/businesses/{businessId}/branches",
-  "requestData": {
-    "pathParams": {
-      "businessId": "00000000-0000-4000-8000-000000000001"
-    },
-    "queryParams": null,
-    "headers": {
-      "Authorization": "Bearer <platform-access-token>",
-      "Content-Type": "application/json",
-      "Idempotency-Key": "platform-branch-create-001",
-      "x-client-type": "web"
-    },
-    "body": {
-      "name": "Downtown Branch",
-      "code": "DOWNTOWN",
-      "address": "Main Street, Kathmandu",
-      "contactNumber": "+977-1-5550100",
-      "terminals": [
-        { "name": "Front Counter" },
-        { "name": "Cafe Counter" }
-      ]
-    }
-  },
   "responseData": {
-    "httpStatus": 201,
+    "httpStatus": 200,
     "body": {
-      "branch": { "id": "00000000-0000-4000-8000-000000000002", "name": "Downtown Branch" },
-      "terminals": [
-        { "id": "00000000-0000-4000-8000-000000000003", "name": "Front Counter", "terminalCode": "POS-A1B2C3D4E5F60718" },
-        { "id": "00000000-0000-4000-8000-000000000004", "name": "Cafe Counter", "terminalCode": "POS-1234567890ABCDEF" }
-      ]
+      "items": [
+        { "id": "00000000-0000-4000-8000-000000000020", "source": "platform", "action": "branch.created", "actor": "Staff Name", "endpointPath": "/platform/businesses/:businessId/branches", "httpMethod": "POST", "responseStatus": 201, "terminalId": null, "branchId": "00000000-0000-4000-8000-000000000002", "createdAt": "2026-01-01T00:00:00.000Z", "metadata": { "branchId": "00000000-0000-4000-8000-000000000002" } }
+      ],
+      "nextCursor": null
     }
   }
 }
@@ -1180,11 +1141,6 @@ Query: `branchId` (uuid, optional), `status` (`active` | `inactive` | `maintenan
 Body: at least one of `{ "name": "1-100 chars", "status": "active" | "maintenance" }`. `200` with one terminal item.
 `404` unknown terminal; `409` when the terminal is `inactive` (activate it first) or `revoked`.
 
-### `POST /api/v1/businesses/{businessId}/terminals/{terminalId}/revoke`  (`terminal:revoke`)
-
-No body. `200` with the terminal item, `status: "revoked"`. Ends every session bound to the terminal. A revoked terminal
-can no longer sign in or refresh and cannot be re-activated. Revoking a revoked terminal is `200` (idempotent). `404` unknown.
-
 ### `GET /api/v1/businesses/{businessId}/audit-logs`  (`audit:read`)
 
 Query: `eventType`, `userId` (uuid), `terminalId` (uuid), `from`, `to` (ISO with timezone), `limit`, `cursor`. Newest first.
@@ -1244,8 +1200,9 @@ Body `{ "terminalCode": "POS-..." }` (unchanged). Only an `inactive` terminal ca
 - `409 "Terminal is already activated on another device"` when the terminal is already `active` or
   `maintenance`. There is no idempotent success any more.
 - `409 "Terminal cannot be activated"` when it is `revoked` (revocation stays final). `404` unknown code.
-- The first terminal of a new business is activated by `POST /authentication/register-owner`, whose `201`
-  response now also contains `initialDeviceKey` (same rules).
+- The first terminal of a new business is activated like any other: `POST /authentication/register-owner`
+  leaves it `inactive` (no terminal fields in its request or response), and the desktop app activates it here
+  with the terminal code from the provisioning email.
 
 ## `POST /api/v1/businesses/{businessId}/terminals/{terminalId}/reset-activation`  (`terminal:update`, business-wide)
 
@@ -1317,3 +1274,46 @@ Rules:
   `permissionsVersion` is returned. Clients compare `role` instead.
 - `session.issuedAt` / `expiresAt` / `expiresInSeconds` come from the access token (`null` when absent).
 - Errors: `400` invalid `x-initial-load`; `401` missing / invalid / business token or inactive account; `429`.
+
+# Round 4: service requests, payments and pricing
+
+Branches and terminals are no longer created or revoked directly. A business asks for them with a service request;
+paid requests are provisioned by Fortis staff once payment is verified, and revocations are approved by staff.
+Removed: `POST /businesses/{businessId}/terminals/{terminalId}/revoke` (`terminal:revoke` no longer exists),
+`POST /platform/businesses/{businessId}/branches` and `POST /platform/businesses/{businessId}/branches/{branchId}/terminals`.
+
+All routes below require `x-client-type: web`. Creating a request and starting a payment also require an `Idempotency-Key`
+header (repeating a key replays the first response). Amounts are integers in paisa, currency `NPR`, computed by the server
+from the price list and snapshotted on the request.
+
+**ServiceRequest:** `{ id, businessId, businessName, kind, status, paymentStatus, payload, amountPaisa, currency, createdAt, updatedAt, reviewedAt, reviewNotes, requestedBy: { id, name } | null, paidAt }`.
+`kind`: `branch_create` | `terminal_create` | `terminal_revoke` | `branch_revoke`. `status`: `awaiting_payment` | `paid` | `provisioned` | `completed` | `rejected` | `cancelled`.
+`paymentStatus`: `unpaid` | `initiated` | `paid` | `failed`. Revocation requests cost 0, are created as `paid` and wait for platform review.
+Branch price + terminal price x terminal count for `branch_create`; terminal price x count for `terminal_create`.
+
+## Business routes (business user token)
+
+| Route | Permission | Notes |
+| --- | --- | --- |
+| `GET /api/v1/businesses/{businessId}/pricing` | `request:read` | `{ items: [{ item: "branch" \| "terminal", amountPaisa, currency }] }` |
+| `POST /api/v1/businesses/{businessId}/service-requests` | `request:create` | `201`. Body by `kind`: `branch_create` `{ branch: { name (max 160), code (max 32, uppercased), address? (max 255), contactNumber? (max 32), terminalNames[1..20] } }`, `terminal_create` `{ branchId, terminalNames[1..20] }`, `terminal_revoke` `{ terminalId, reason (10..500) }`, `branch_revoke` `{ branchId, reason }`. `404` target not in the business, `409` duplicate branch code or an open revoke request for the same target |
+| `GET /api/v1/businesses/{businessId}/service-requests` | `request:read` | Keyset (`limit`, `cursor`); filters `kind`, `status`. `{ items, nextCursor }` |
+| `GET /api/v1/businesses/{businessId}/service-requests/{requestId}` | `request:read` | `404` unknown or other business |
+| `POST .../service-requests/{requestId}/cancel` | `request:create` | Only while `awaiting_payment`; repeating is `200`; `409` otherwise |
+| `POST .../service-requests/{requestId}/payments` | `request:create` | Body `{ provider: "esewa" \| "khalti" \| "fonepay" }`. `201 { paymentId, provider, method, url, fields }`: send the browser to `url` (`GET`) or POST `fields` to it. `409` free or already paid, `502` provider unreachable, `503` provider not configured |
+| `POST .../service-requests/{requestId}/payments/{paymentId}/verify` | `request:create` | Body `{ params }` (what the provider returned to the browser). `200 { payment: { id, status }, request }`. The server verifies with the provider and compares reference and amount; only then is the request marked paid. Safe to repeat |
+
+## Platform routes (platform token)
+
+| Route | Platform permission | Notes |
+| --- | --- | --- |
+| `GET /api/v1/platform/service-requests` | `platform:service-request:read` | Keyset; filters `kind`, `status`, `paid` (true/false) |
+| `GET /api/v1/platform/service-requests/{id}` | `platform:service-request:read` | `404` unknown |
+| `POST /api/v1/platform/service-requests/{id}/provision` | `platform:service-request:review` and `platform:branch:create` / `platform:terminal:create` | `402` unpaid, `409` wrong state or duplicate code; repeating returns the provisioned request without creating anything again |
+| `POST /api/v1/platform/service-requests/{id}/approve-revoke` | `platform:service-request:review` | Revokes the terminal, or deactivates the branch and revokes its terminals; ends their sessions. Idempotent |
+| `POST /api/v1/platform/service-requests/{id}/reject` | `platform:service-request:review` | Body `{ notes (3..1000) }`; a paid request needs a manual refund (audited) |
+| `GET /api/v1/platform/pricing` | `platform:pricing:read` | Same shape as the business price list, plus `updatedAt` |
+| `PUT /api/v1/platform/pricing` | `platform:pricing:manage` | Body `{ items: [{ item, amountPaisa >= 0 }] }`, audited as `pricing.updated`; existing requests keep their snapshot |
+
+Roles: `request:create` and `request:read` go to admin and branch-manager (owner passes everything; these are business-wide checks, so branch-limited members are denied).
+Platform: admin has all four new permissions; manager has request read/review and pricing read; support has request read and pricing read.

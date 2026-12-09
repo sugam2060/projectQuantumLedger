@@ -10,7 +10,7 @@ type FilterTabsProps = {
 /** URL-driven filter: each option is a link, so it works without JS and is shareable. */
 export function FilterTabs({ label, options, current }: FilterTabsProps) {
   return (
-    <nav aria-label={label} className="inline-flex w-fit gap-1 rounded-md bg-light-surface-container p-1">
+    <nav aria-label={label} className="inline-flex w-fit max-w-full flex-wrap gap-1 rounded-md bg-light-surface-container p-1">
       {options.map((option) => {
         const active = option.value === current;
         return (

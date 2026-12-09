@@ -14,8 +14,6 @@ export const registerOwnerSchema = z
     confirmPassword: z.string().min(1, "Confirm your password."),
     redeemCode: z.string().trim().min(1, "Enter the redemption code.").max(128),
     businessId: uuid("business ID"),
-    branchId: uuid("branch ID"),
-    terminalCode: z.string().trim().min(1, "Enter the terminal activation code.").max(64),
   })
   .refine((values) => values.password === values.confirmPassword, {
     path: ["confirmPassword"],

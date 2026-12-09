@@ -409,7 +409,9 @@ export class AuthenticationService {
   /**
    * First owner of a provisioned business: redeems the emailed code, creates (or
    * re-authenticates) the account, adds the owner membership, activates the
-   * business and its first terminal, all in one transaction. Issues no tokens.
+   * business, all in one transaction. Issues no tokens. Terminals are not touched:
+   * the initial terminal stays inactive until the desktop app activates it with
+   * its terminal code (`POST /businesses/:id/branches/:branchId/terminals/activate`).
    */
   async registerOwner(
     dto: OwnerRegistrationDto,
@@ -419,7 +421,6 @@ export class AuthenticationService {
     const tokenHash = createHash('sha256')
       .update(dto.redeemCode.trim())
       .digest('hex');
-    const terminalCode = dto.terminalCode.trim().toUpperCase();
 
     try {
       return await this.repository.inRegistrationTransaction(async (tx) => {
@@ -432,9 +433,7 @@ export class AuthenticationService {
           throw new UnauthorizedException('Invalid or expired redemption code');
         }
         if (redemption.businessId !== dto.businessId) {
-          throw new UnauthorizedException(
-            'Invalid terminal activation details',
-          );
+          throw new UnauthorizedException('Invalid or expired redemption code');
         }
 
         await this.repository.setBusinessContext(tx, redemption.businessId);
@@ -456,30 +455,6 @@ export class AuthenticationService {
           userId,
         });
         await this.repository.activateBusiness(tx, redemption.businessId);
-        await this.repository.setTerminalActivationContext(tx, {
-          businessId: dto.businessId,
-          branchId: dto.branchId,
-          terminalCode,
-          tokenHash,
-        });
-        const initialTerminal = await this.repository.findInactiveTerminal(tx, {
-          businessId: redemption.businessId,
-          branchId: dto.branchId,
-          terminalCode,
-        });
-        if (!initialTerminal) {
-          throw new ConflictException(
-            'Terminal activation details are invalid or the terminal is already active',
-          );
-        }
-        // The first terminal is bound to the registering machine: the key is
-        // returned once in this response, only its hash is stored.
-        const initialDeviceKey = generateOpaqueToken();
-        await this.repository.activateTerminal(
-          tx,
-          initialTerminal.terminalId,
-          hashOpaqueToken(initialDeviceKey),
-        );
         await this.repository.consumeRedemption(tx, {
           redemptionId: redemption.id,
           userId,
@@ -500,9 +475,6 @@ export class AuthenticationService {
           isOwner: true,
           roleId: null,
           branchId: null,
-          initialTerminalId: initialTerminal.terminalId,
-          initialBranchId: initialTerminal.branchId,
-          initialDeviceKey,
         };
       });
     } catch (error) {

@@ -1,5 +1,15 @@
 import { Injectable } from '@nestjs/common';
-import { and, count, desc, eq, isNull, or } from 'drizzle-orm';
+import {
+  and,
+  count,
+  desc,
+  eq,
+  getTableColumns,
+  inArray,
+  isNull,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { DatabaseService } from '../database/database.service';
 import {
   branches,
@@ -19,6 +29,40 @@ type NewTerminal = typeof terminals.$inferInsert;
 type NewOwnerRedemption = typeof ownerRedemptions.$inferInsert;
 
 /** All SQL used by platform staff to read and provision businesses. */
+/**
+ * Terminal columns fortis_app may read: `device_key_hash` is not granted (see
+ * script/sql/03-app-grant-least-privilege.sql), so a bare `.select()` fails with 42501.
+ */
+const { deviceKeyHash: _deviceKeyHash, ...TERMINAL_COLUMNS } =
+  getTableColumns(terminals);
+
+export type TerminalCounts = {
+  total: number;
+  active: number;
+  inactive: number;
+  maintenance: number;
+  revoked: number;
+};
+
+const countWhere = (status: string) =>
+  sql<number>`(count(*) filter (where ${terminals.status} = ${status}))::int`;
+
+const TERMINAL_COUNT_SELECT = {
+  total: sql<number>`count(*)::int`,
+  active: countWhere('active'),
+  inactive: countWhere('inactive'),
+  maintenance: countWhere('maintenance'),
+  revoked: countWhere('revoked'),
+};
+
+export const EMPTY_TERMINAL_COUNTS: TerminalCounts = {
+  total: 0,
+  active: 0,
+  inactive: 0,
+  maintenance: 0,
+  revoked: 0,
+};
+
 @Injectable()
 export class PlatformBusinessesRepository {
   constructor(private readonly database: DatabaseService) {}
@@ -125,7 +169,7 @@ export class PlatformBusinessesRepository {
     branchId: string,
   ) {
     return tx
-      .select()
+      .select(TERMINAL_COLUMNS)
       .from(terminals)
       .where(
         and(
@@ -190,6 +234,8 @@ export class PlatformBusinessesRepository {
         legalName: business.legalName,
         displayName: business.displayName,
         isActive: business.isActive,
+        city: sql<string | null>`${business.addressDetails}->>'city'`,
+        country: sql<string | null>`${business.addressDetails}->>'country'`,
         primaryContactNumber: business.primaryContactNumber,
         primaryContactEmail: business.primaryContactEmail,
         createdAt: business.createdAt,
@@ -199,6 +245,47 @@ export class PlatformBusinessesRepository {
       .orderBy(desc(business.createdAt), desc(business.id))
       .limit(page.limit)
       .offset(page.offset);
+  }
+
+  /** Branch counts per business for a page of businesses (one grouped query). */
+  async countBranchesByBusiness(
+    tx: PlatformTransaction,
+    businessIds: string[],
+  ): Promise<Map<string, number>> {
+    if (businessIds.length === 0) return new Map();
+    const rows = await tx
+      .select({ businessId: branches.businessId, total: count() })
+      .from(branches)
+      .where(inArray(branches.businessId, businessIds))
+      .groupBy(branches.businessId);
+    return new Map(rows.map((row) => [row.businessId, row.total]));
+  }
+
+  /** Terminal counts by status per business (one grouped query). */
+  async countTerminalsByBusiness(
+    tx: PlatformTransaction,
+    businessIds: string[],
+  ): Promise<Map<string, TerminalCounts>> {
+    if (businessIds.length === 0) return new Map();
+    const rows = await tx
+      .select({ key: terminals.businessId, ...TERMINAL_COUNT_SELECT })
+      .from(terminals)
+      .where(inArray(terminals.businessId, businessIds))
+      .groupBy(terminals.businessId);
+    return new Map(rows.map(({ key, ...counts }) => [key, counts]));
+  }
+
+  /** Terminal counts by status per branch of one business (one grouped query). */
+  async countTerminalsByBranch(
+    tx: PlatformTransaction,
+    businessId: string,
+  ): Promise<Map<string, TerminalCounts>> {
+    const rows = await tx
+      .select({ key: terminals.branchId, ...TERMINAL_COUNT_SELECT })
+      .from(terminals)
+      .where(eq(terminals.businessId, businessId))
+      .groupBy(terminals.branchId);
+    return new Map(rows.map(({ key, ...counts }) => [key, counts]));
   }
 
   async insertBranch(tx: PlatformTransaction, values: NewBranch) {
@@ -222,6 +309,8 @@ export class PlatformBusinessesRepository {
       id: terminals.id,
       name: terminals.name,
       terminalCode: terminals.terminalCode,
+      status: terminals.status,
+      branchId: terminals.branchId,
     });
   }
 

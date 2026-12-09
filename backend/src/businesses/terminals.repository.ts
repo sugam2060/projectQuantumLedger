@@ -176,21 +176,6 @@ export class TerminalsRepository {
   }
 
   /**
-   * Revokes the terminal and ends its sessions (app.revoke_terminal).
-   * Outcomes: ok | not_found | forbidden.
-   */
-  async revoke(
-    tx: BusinessTransaction,
-    businessId: string,
-    terminalId: string,
-  ): Promise<string> {
-    const result = await tx.execute<{ outcome: string }>(
-      sql`SELECT app.revoke_terminal(${businessId}::uuid, ${terminalId}::uuid) AS outcome`,
-    );
-    return result.rows[0]?.outcome ?? 'not_found';
-  }
-
-  /**
    * Back to inactive with the device binding cleared and the terminal's sessions
    * ended (app.reset_terminal_activation).
    * Outcomes: ok | not_found | forbidden | conflict.

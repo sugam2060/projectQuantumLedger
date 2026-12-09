@@ -254,10 +254,10 @@ describe('terminal device binding (real database)', () => {
   it('keeps a revoked terminal final: 409 on reset', async () => {
     const w = await setup();
     await activate(w).expect(200);
-    await http
-      .post(`${w.base}/terminals/${w.pendingId}/revoke`)
-      .set(w.auth)
-      .expect(200);
+    await owner().query(
+      "UPDATE terminals SET status = 'revoked', revoked_at = now() WHERE id = $1",
+      [w.pendingId],
+    );
     await reset(w, w.pendingId).expect(409);
     await activate(w).expect(409);
   });

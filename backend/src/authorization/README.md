@@ -71,7 +71,7 @@ Seeded system roles (`script/sql/04-seed-authorization.sql`, applied on every `n
 | Role                | Permissions                                                                                                               |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `admin`             | everything                                                                                                                |
-| `branch-manager`    | business:read, branch:read/update, terminal:read/activate/update/revoke, member:read/invite/update, role:read, audit:read |
+| `branch-manager`    | business:read, branch:read/update, terminal:read/activate/update, request:create/read, member:read/invite/update, role:read, audit:read |
 | `cashier`           | business:read, branch:read, terminal:read                                                                                 |
 | `inventory-manager` | business:read, branch:read, terminal:read                                                                                 |
 | `accountant`        | business:read, branch:read, member:read, audit:read                                                                       |
@@ -101,7 +101,12 @@ staff were migrated to `manager` (bootstrap: `admin`); new rows default to `supp
 
 Platform permissions: `platform:business:read`, `:provision`, `platform:branch:create`, `platform:user:invite`,
 `platform:user:read`, `platform:user:update`, `platform:invitation:read`, `platform:invitation:revoke`,
-`platform:business-request:read`, `platform:business-request:review`, `platform:dashboard:read`.
+`platform:business-request:read`, `platform:business-request:review`, `platform:dashboard:read`,
+`platform:audit:read` (admin, manager, support), `platform:terminal:create` (admin, manager),
+`platform:service-request:read` (all roles), `platform:service-request:review` (admin, manager),
+`platform:pricing:read` (all roles), `platform:pricing:manage` (admin).
+
+Business permissions `request:create` and `request:read` (admin, branch-manager; owner passes all) are business-wide checks, so branch-limited members are denied. `terminal:revoke` was removed: revocation is a platform action.
 They live only in `platform-permission.constant.ts` (not in the `permissions` table or the seed SQL, which hold
 business permissions), so adding one needs no migration.
 

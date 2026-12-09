@@ -11,6 +11,7 @@ import { BusinessRequestReviewService } from './business-request-review.service'
 import { BusinessRequestsController } from './business-requests.controller';
 import { BusinessRequestsRepository } from './business-requests.repository';
 import { BusinessRequestsService } from './business-requests.service';
+import { PlatformAuditLogsController } from './platform-audit-logs.controller';
 import { PlatformDashboardController } from './platform-dashboard.controller';
 import { PlatformDashboardRepository } from './platform-dashboard.repository';
 import { PlatformDashboardService } from './platform-dashboard.service';
@@ -42,6 +43,7 @@ import { PlatformUsersService } from './platform-users.service';
     PlatformInvitationsController,
     BusinessRequestReviewController,
     PlatformDashboardController,
+    PlatformAuditLogsController,
   ],
   providers: [
     PlatformBusinessesRepository,
@@ -57,5 +59,7 @@ import { PlatformUsersService } from './platform-users.service';
     PlatformDashboardRepository,
     PlatformDashboardService,
   ],
+  // Used by the service requests module to create branches and terminals once a request is paid.
+  exports: [PlatformBusinessesService],
 })
 export class PlatformModule {}

@@ -23,7 +23,7 @@ const searchSchema = z.object({
 export default function TerminalsPage({ searchParams }: PageProps<"/terminals">) {
   return (
     <>
-      <PageHeader title="Terminals" description="Point-of-sale terminals across your branches. Activate new ones, rename them, or revoke lost devices." />
+      <PageHeader title="Terminals" description="Point-of-sale terminals across your branches. Activate them, rename them, set them to maintenance, or request a revocation." />
       <PageBody>
         <Suspense fallback={<TableSkeleton columns={6} />}>
           <Terminals searchParams={searchParams} />

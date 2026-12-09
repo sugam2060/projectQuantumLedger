@@ -26,7 +26,7 @@ import {
 } from './dto';
 import { TerminalsService } from './terminals.service';
 
-/** Terminal administration: list, activate, update, revoke. */
+/** Terminal administration: list, activate, update, reset. Revocation is a service request (platform approves). */
 @Controller('businesses')
 export class TerminalsController {
   constructor(private readonly terminals: TerminalsService) {}
@@ -54,23 +54,6 @@ export class TerminalsController {
       businessId,
       params.terminalId,
       dto,
-      user,
-      auditContext,
-    );
-  }
-
-  @Post(':businessId/terminals/:terminalId/revoke')
-  @HttpCode(HttpStatus.OK)
-  @RequiredPermission(Permission.TERMINAL_REVOKE)
-  revokeTerminal(
-    @BusinessId() businessId: string,
-    @Param() params: TerminalIdParamDto,
-    @CurrentUser() user: AuthenticatedUser,
-    @AuditContext() auditContext: AuditRequestContext,
-  ) {
-    return this.terminals.revokeTerminal(
-      businessId,
-      params.terminalId,
       user,
       auditContext,
     );

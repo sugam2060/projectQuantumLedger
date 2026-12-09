@@ -322,3 +322,59 @@ describe('AuthenticationService logout', () => {
     expect(sessions.revokeAll).toHaveBeenCalledWith({ userId: USER });
   });
 });
+
+describe('AuthenticationService.registerOwner', () => {
+  const REDEMPTION = '00000000-0000-4000-8000-000000000009';
+
+  it('activates the business and owner but never touches the initial terminal', async () => {
+    const { service, repository, audit } = setup();
+    const tx = {};
+    // Only the repository methods registerOwner may use are provided. Any call
+    // to a terminal method (activation context, lookup, activation) would throw.
+    const registrationRepository = {
+      inRegistrationTransaction: jest.fn((work: (t: unknown) => unknown) =>
+        work(tx),
+      ),
+      setRedemptionContext: jest.fn().mockResolvedValue(undefined),
+      lockOpenRedemption: jest.fn().mockResolvedValue({
+        id: REDEMPTION,
+        businessId: BUSINESS,
+        email: 'owner@fortis.test',
+      }),
+      setBusinessContext: jest.fn().mockResolvedValue(undefined),
+      findBusinessState: jest.fn().mockResolvedValue({ isActive: false }),
+      findUserByEmailForRegistration: jest.fn().mockResolvedValue(undefined),
+      insertUser: jest.fn().mockResolvedValue(USER),
+      setUserContext: jest.fn().mockResolvedValue(undefined),
+      insertOwnerMembership: jest.fn().mockResolvedValue(undefined),
+      activateBusiness: jest.fn().mockResolvedValue(undefined),
+      consumeRedemption: jest.fn().mockResolvedValue(undefined),
+    };
+    Object.assign(repository, registrationRepository);
+    audit.insertUserEvent.mockResolvedValue(undefined);
+
+    const result = await service.registerOwner({
+      email: 'Owner@Fortis.test',
+      name: 'Owner',
+      password: 'Owner-Password-123',
+      redeemCode: 'CODE',
+      businessId: BUSINESS,
+    });
+
+    expect(result).toEqual({
+      message: 'Owner account registered and business activated.',
+      userId: USER,
+      businessId: BUSINESS,
+      isOwner: true,
+      roleId: null,
+      branchId: null,
+    });
+    expect(registrationRepository.activateBusiness).toHaveBeenCalledWith(
+      tx,
+      BUSINESS,
+    );
+    expect(repository).not.toHaveProperty('activateTerminal');
+    expect(repository).not.toHaveProperty('findInactiveTerminal');
+    expect(repository).not.toHaveProperty('setTerminalActivationContext');
+  });
+});

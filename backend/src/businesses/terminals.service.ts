@@ -48,7 +48,7 @@ function businessSession(
   return { userId: user.userId, businessId };
 }
 
-/** Terminal lifecycle inside a business: list, activate, update, revoke. */
+/** Terminal lifecycle inside a business: list, activate, update, reset. */
 @Injectable()
 export class TerminalsService {
   private readonly logger = new Logger(TerminalsService.name);
@@ -189,52 +189,6 @@ export class TerminalsService {
           },
         });
         return toTerminalView(updated);
-      }),
-    );
-  }
-
-  /** Revokes a terminal for good and ends its sessions. Revoking twice is a no-op. */
-  async revokeTerminal(
-    businessId: string,
-    terminalId: string,
-    user: RequestSession,
-    auditContext: AuditRequestContext = {},
-  ) {
-    const session = businessSession(user, businessId);
-    return this.guarded('Terminal revocation', () =>
-      this.repository.inSession(session, async (tx) => {
-        const before = await this.repository.findById(
-          tx,
-          businessId,
-          terminalId,
-        );
-        if (!before) throw new NotFoundException('Terminal was not found');
-        const outcome = await this.repository.revoke(
-          tx,
-          businessId,
-          terminalId,
-        );
-        if (outcome === 'not_found') {
-          throw new NotFoundException('Terminal was not found');
-        }
-        if (outcome !== 'ok') throw new ForbiddenException(PERMISSION_DENIED);
-        if (before.status !== 'revoked') {
-          await this.auditLogs.insertUserEvent(tx, {
-            ...auditContext,
-            userId: session.userId,
-            businessId,
-            eventType: 'TERMINAL_REVOKED',
-            responseStatus: 200,
-            metadata: { terminalId, branchId: before.branchId },
-          });
-        }
-        const after = await this.repository.findById(
-          tx,
-          businessId,
-          terminalId,
-        );
-        if (!after) throw new NotFoundException('Terminal was not found');
-        return toTerminalView(after);
       }),
     );
   }

@@ -203,6 +203,18 @@
       "key": "deviceKey",
       "value": "",
       "description": "One-time device key returned by Activate terminal / Register owner. Do not commit a real value."
+    },
+    {
+      "key": "serviceRequestId",
+      "value": "",
+      "type": "string",
+      "description": "Service request id"
+    },
+    {
+      "key": "paymentId",
+      "value": "",
+      "type": "string",
+      "description": "Payment attempt id"
     }
   ],
   "item": [
@@ -809,7 +821,7 @@
     {
       "id": "5a40ed2d-63ac-52b7-8028-97c9bac4bf7e",
       "name": "03 Owner registration",
-      "description": "The first owner of a business that Fortis staff provisioned. The redeem code, business, branch and terminal code arrive in the owner-activation email.",
+      "description": "The first owner of a business that Fortis staff provisioned. The redeem code, business, branch and terminal code arrive in the owner-activation email. Registration does not activate the terminal: the desktop app does that later (see 04, Activate terminal).",
       "item": [
         {
           "id": "dffd2402-5ac1-5eea-8a65-45b273abbf94",
@@ -832,13 +844,13 @@
               "path": ["authentication", "register-owner"],
               "raw": "{{baseUrl}}/authentication/register-owner"
             },
-            "description": "Creates the owner account (or verifies the password of an existing one), adds the owner membership and activates the business. Issues no tokens: sign in afterwards.\n\n**Prerequisites:** values from the owner-activation email in `redeemCode`, `businessId`, `branchId`, `terminalCode`.\n\n**Errors:** 400 invalid data; 401 invalid, expired or used code, or wrong password for an existing account; 409 already activated or already a member; 429 rate limited.\n\n**Response:** also contains `initialTerminalId` and a one-time `initialDeviceKey` for the machine that registers (store it; it is never shown again).",
+            "description": "Creates the owner account (or verifies the password of an existing one), adds the owner membership and activates the business. Issues no tokens: sign in afterwards.\n\n**Prerequisites:** `redeemCode` and `businessId` from the owner-activation email. Also copy `branchId` and `terminalCode` from the email into the collection variables: they are not sent here, but *Activate terminal* needs them afterwards.\n\n**Errors:** 400 invalid data; 401 invalid, expired or used code, or wrong password for an existing account; 409 already activated or already a member; 429 rate limited.\n\n**Response:** no terminal fields. The initial terminal stays `inactive` until it is activated with its terminal code (`terminals/activate`).",
             "auth": {
               "type": "noauth"
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"{{ownerEmail}}\",\n  \"name\": \"{{ownerName}}\",\n  \"password\": \"{{password}}\",\n  \"redeemCode\": \"{{redeemCode}}\",\n  \"businessId\": \"{{businessId}}\",\n  \"branchId\": \"{{branchId}}\",\n  \"terminalCode\": \"{{terminalCode}}\"\n}",
+              "raw": "{\n  \"email\": \"{{ownerEmail}}\",\n  \"name\": \"{{ownerName}}\",\n  \"password\": \"{{password}}\",\n  \"redeemCode\": \"{{redeemCode}}\",\n  \"businessId\": \"{{businessId}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -855,9 +867,6 @@
                   "pm.test('responds 201', () => pm.response.to.have.status(201));",
                   "const body = pm.response.json();",
                   "pm.collectionVariables.set('businessId', body.businessId);",
-                  "if (body.initialBranchId) pm.collectionVariables.set('branchId', body.initialBranchId);",
-                  "if (body.initialTerminalId) pm.collectionVariables.set('terminalId', body.initialTerminalId);",
-                  "if (body.initialDeviceKey) pm.collectionVariables.set('deviceKey', body.initialDeviceKey);",
                   "pm.collectionVariables.set('email', pm.collectionVariables.get('ownerEmail'));"
                 ]
               }
@@ -1123,6 +1132,7 @@
                   "pm.test('responds 200', () => pm.response.to.have.status(200));",
                   "pm.test('terminal is active', () => pm.expect(pm.response.json().status).to.eql('active'));",
                   "pm.test('returns a one-time deviceKey', () => pm.expect(pm.response.json().deviceKey).to.match(/^[A-Za-z0-9_-]{43}$/));",
+                  "if (pm.response.json().id) pm.collectionVariables.set('terminalId', pm.response.json().id);",
                   "pm.collectionVariables.set('deviceKey', pm.response.json().deviceKey);"
                 ]
               }
@@ -1219,38 +1229,6 @@
                 "exec": [
                   "pm.test('responds 200', () => pm.response.to.have.status(200));",
                   "pm.test('returns the terminal', () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('targetTerminalId')));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "id": "68c65026-1b60-5ab3-a637-2dc01990155f",
-          "name": "Revoke terminal (destructive)",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "host": ["{{baseUrl}}"],
-              "path": [
-                "businesses",
-                "{{businessId}}",
-                "terminals",
-                "{{targetTerminalId}}",
-                "revoke"
-              ],
-              "raw": "{{baseUrl}}/businesses/{{businessId}}/terminals/{{targetTerminalId}}/revoke"
-            },
-            "description": "**Permission:** `terminal:revoke`. Final: the terminal can no longer sign in or refresh, cannot be re-activated, and every session bound to it ends. Repeating the call is `200`. **Errors:** 404 unknown terminal."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
-                  "pm.test('revoked', () => pm.expect(pm.response.json().status).to.eql('revoked'));"
                 ]
               }
             }
@@ -2296,6 +2274,365 @@
                 "exec": [
                   "pm.test('responds 200', () => pm.response.to.have.status(200));",
                   "pm.test('joined with the existing account', () => pm.expect(pm.response.json().accountCreated).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "10 Service requests and pricing",
+      "description": "Prerequisites: sign in as an owner (or a member with request:create / request:read) with `clientType` = web, `businessId` and `branchId` set. Paid requests (new branch, extra terminals) must be paid before Fortis staff provision them; revocation requests are free and go straight to platform review. Branches and terminals can no longer be created or revoked directly. Amounts are computed by the server.",
+      "item": [
+        {
+          "id": "75b98f26-45cc-5719-9c83-37a88b3aacf6",
+          "name": "Get price list",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-client-type",
+                "value": "web",
+                "description": "These routes accept the web client only"
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["businesses", "{{businessId}}", "pricing"],
+              "raw": "{{baseUrl}}/businesses/{{businessId}}/pricing"
+            },
+            "description": "**Permission:** `request:read`. Current price per branch and per terminal in paisa (NPR)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "pm.test('lists prices', () => pm.expect(pm.response.json().items.length).to.be.above(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "6bafbbcb-88cc-5027-a594-bf361887f011",
+          "name": "Create service request (add terminals)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-client-type",
+                "value": "web",
+                "description": "These routes accept the web client only"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "Required; repeating a key replays the first result"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["businesses", "{{businessId}}", "service-requests"],
+              "raw": "{{baseUrl}}/businesses/{{businessId}}/service-requests"
+            },
+            "description": "**Permission:** `request:create`. Kinds: `branch_create` (`branch:{name,code,address?,contactNumber?,terminalNames[]}`), `terminal_create` (`branchId`, `terminalNames[]`), `terminal_revoke` (`terminalId`, `reason`), `branch_revoke` (`branchId`, `reason`). The amount is computed and fixed by the server. **Errors:** 400 validation, 404 unknown target, 409 duplicate branch code or open revoke request.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"terminal_create\",\n  \"branchId\": \"{{branchId}}\",\n  \"terminalNames\": [\n    \"Counter 1\",\n    \"Counter 2\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('serviceRequestId', pm.response.json().id);",
+                  "pm.test('awaits payment', () => pm.expect(pm.response.json().status).to.eql('awaiting_payment'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "64b023a5-7b00-5041-97c5-2a596bc126c4",
+          "name": "Create service request (revoke terminal)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-client-type",
+                "value": "web",
+                "description": "These routes accept the web client only"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "Required; repeating a key replays the first result"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["businesses", "{{businessId}}", "service-requests"],
+              "raw": "{{baseUrl}}/businesses/{{businessId}}/service-requests"
+            },
+            "description": "**Permission:** `request:create`. Free; created ready for platform review. Needs `targetTerminalId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"terminal_revoke\",\n  \"terminalId\": \"{{targetTerminalId}}\",\n  \"reason\": \"Terminal was lost or stolen\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "7a243908-2788-513d-ad40-0f2c75c603e6",
+          "name": "List service requests",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-client-type",
+                "value": "web",
+                "description": "These routes accept the web client only"
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["businesses", "{{businessId}}", "service-requests"],
+              "raw": "{{baseUrl}}/businesses/{{businessId}}/service-requests?limit=20",
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "**Permission:** `request:read`. Keyset pagination (`limit`, `cursor`); filters `kind`, `status`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "pm.test('has items', () => pm.expect(pm.response.json().items).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "7111c992-1965-55e4-825b-f5d6011d89b9",
+          "name": "Get service request",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-client-type",
+                "value": "web",
+                "description": "These routes accept the web client only"
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": [
+                "businesses",
+                "{{businessId}}",
+                "service-requests",
+                "{{serviceRequestId}}"
+              ],
+              "raw": "{{baseUrl}}/businesses/{{businessId}}/service-requests/{{serviceRequestId}}"
+            },
+            "description": "**Permission:** `request:read`. **Errors:** 404 unknown or another business."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "09d25d80-3739-5b79-85bd-51ef7b981098",
+          "name": "Cancel service request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-client-type",
+                "value": "web",
+                "description": "These routes accept the web client only"
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": [
+                "businesses",
+                "{{businessId}}",
+                "service-requests",
+                "{{serviceRequestId}}",
+                "cancel"
+              ],
+              "raw": "{{baseUrl}}/businesses/{{businessId}}/service-requests/{{serviceRequestId}}/cancel"
+            },
+            "description": "**Permission:** `request:create`. Only while it awaits payment; repeating is `200`. **Errors:** 409 already paid or finished."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "pm.test('cancelled', () => pm.expect(pm.response.json().status).to.eql('cancelled'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "2072473d-37a8-5b7d-ab59-ce1d8d5d78ec",
+          "name": "Start payment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-client-type",
+                "value": "web",
+                "description": "These routes accept the web client only"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "Required; repeating a key replays the first result"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": [
+                "businesses",
+                "{{businessId}}",
+                "service-requests",
+                "{{serviceRequestId}}",
+                "payments"
+              ],
+              "raw": "{{baseUrl}}/businesses/{{businessId}}/service-requests/{{serviceRequestId}}/payments"
+            },
+            "description": "**Permission:** `request:create`. Providers: `esewa`, `khalti`, `fonepay`. Returns where to send the browser (`method`, `url`, `fields`). **Errors:** 409 free or already paid request, 502/503 provider unavailable or not configured.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"provider\": \"khalti\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('paymentId', pm.response.json().paymentId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "24a49df4-9c99-5a0c-b2bc-13fb144110b7",
+          "name": "Verify payment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-client-type",
+                "value": "web",
+                "description": "These routes accept the web client only"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": [
+                "businesses",
+                "{{businessId}}",
+                "service-requests",
+                "{{serviceRequestId}}",
+                "payments",
+                "{{paymentId}}",
+                "verify"
+              ],
+              "raw": "{{baseUrl}}/businesses/{{businessId}}/service-requests/{{serviceRequestId}}/payments/{{paymentId}}/verify"
+            },
+            "description": "**Permission:** `request:create`. Send the parameters the provider returned to the browser as `params`. The server confirms the payment with the provider itself; the request only becomes paid when the verified amount matches. Safe to repeat.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"params\": {\n    \"pidx\": \"<returned-by-provider>\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responds 200', () => pm.response.to.have.status(200));",
+                  "pm.test('returns payment and request', () => { const b = pm.response.json(); pm.expect(b.payment.id).to.be.a('string'); pm.expect(b.request.id).to.be.a('string'); });"
                 ]
               }
             }

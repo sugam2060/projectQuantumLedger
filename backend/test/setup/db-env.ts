@@ -12,3 +12,6 @@ process.env.THROTTLE_LIMIT = '10000';
 process.env.AUTH_THROTTLE_LIMIT = '10000';
 process.env.PLATFORM_FRONTEND_BASE_URL ??= 'https://platform.fortis.test';
 process.env.BUSINESS_FRONTEND_BASE_URL ??= 'https://app.fortis.test';
+// Payment providers are exercised with a mocked fetch; only the secret and return URL are needed.
+process.env.PAYMENT_RETURN_BASE_URL ??= 'https://app.fortis.test';
+process.env.KHALTI_SECRET_KEY ??= 'test-khalti-secret';

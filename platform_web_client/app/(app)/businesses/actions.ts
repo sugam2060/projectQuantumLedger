@@ -1,16 +1,20 @@
 "use server";
 
-import { createBranch, provisionBusiness } from "@/api/platform-businesses";
+import { getBranch, listBusinessLogs, provisionBusiness } from "@/api/platform-businesses";
 import { rejectBusinessRequest } from "@/api/platform-business-requests";
 import { runAction } from "@/lib/actions/run";
 import { verifySession } from "@/lib/auth/dal";
 import {
-  createBranchActionSchema,
+  logsScopeSchema,
   provisionBusinessSchema,
   type ProvisionBusinessValues,
 } from "@/types/businesses/schemas";
 import { rejectRequestActionSchema, type BusinessRequestDetail } from "@/types/businesses/requests";
-import type { CreateBranchResponse, ProvisionBusinessResponse } from "@/types/businesses/api";
+import type {
+  BranchDetailResponse,
+  ProvisionBusinessResponse,
+} from "@/types/businesses/api";
+import type { BusinessLogsPage } from "@/types/businesses/logs";
 import type { ActionResult } from "@/types/shared/api";
 import type { z } from "zod";
 
@@ -34,17 +38,6 @@ export async function provisionBusinessAction(
   );
 }
 
-export async function createBranchAction(
-  input: z.input<typeof createBranchActionSchema>,
-): Promise<ActionResult<CreateBranchResponse>> {
-  await verifySession("/businesses");
-  const parsed = createBranchActionSchema.safeParse(input);
-  if (!parsed.success) return INVALID;
-
-  const { businessId, idempotencyKey, values } = parsed.data;
-  return runAction(() => createBranch(businessId, values, idempotencyKey));
-}
-
 export async function rejectBusinessRequestAction(
   input: z.input<typeof rejectRequestActionSchema>,
 ): Promise<ActionResult<BusinessRequestDetail>> {
@@ -52,4 +45,25 @@ export async function rejectBusinessRequestAction(
   const parsed = rejectRequestActionSchema.safeParse(input);
   if (!parsed.success) return INVALID;
   return runAction(() => rejectBusinessRequest(parsed.data.requestId, parsed.data.notes));
+}
+
+/** One page of a business's logs (optionally narrowed to a branch or terminal). The backend enforces audit:read. */
+export async function fetchBusinessLogsAction(
+  input: z.input<typeof logsScopeSchema>,
+): Promise<ActionResult<BusinessLogsPage>> {
+  await verifySession("/businesses");
+  const parsed = logsScopeSchema.safeParse(input);
+  if (!parsed.success) return INVALID;
+  return runAction(() => listBusinessLogs(parsed.data));
+}
+
+const branchScopeSchema = logsScopeSchema.pick({ businessId: true }).extend({ branchId: logsScopeSchema.shape.businessId });
+
+export async function fetchBranchDetailAction(
+  input: z.input<typeof branchScopeSchema>,
+): Promise<ActionResult<BranchDetailResponse>> {
+  await verifySession("/businesses");
+  const parsed = branchScopeSchema.safeParse(input);
+  if (!parsed.success) return INVALID;
+  return runAction(() => getBranch(parsed.data.businessId, parsed.data.branchId));
 }

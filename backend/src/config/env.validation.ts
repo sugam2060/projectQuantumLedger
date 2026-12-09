@@ -169,6 +169,53 @@ class EnvironmentVariables {
   @IsIn(['true', 'false'])
   JOBS_WORKERS_ENABLED?: string;
 
+  /** Business web client origin the payment providers redirect back to. */
+  @IsOptional()
+  @IsUrl({
+    protocols: ['http', 'https'],
+    require_tld: false,
+    require_protocol: true,
+  })
+  PAYMENT_RETURN_BASE_URL?: string;
+
+  @IsOptional()
+  @IsUrl({
+    protocols: ['http', 'https'],
+    require_tld: false,
+    require_protocol: true,
+  })
+  ESEWA_BASE_URL?: string;
+
+  @IsOptional()
+  @IsUrl({
+    protocols: ['http', 'https'],
+    require_tld: false,
+    require_protocol: true,
+  })
+  ESEWA_STATUS_BASE_URL?: string;
+
+  @IsOptional()
+  @IsUrl({
+    protocols: ['http', 'https'],
+    require_tld: false,
+    require_protocol: true,
+  })
+  KHALTI_BASE_URL?: string;
+
+  @IsOptional()
+  @IsUrl({
+    protocols: ['http', 'https'],
+    require_tld: false,
+    require_protocol: true,
+  })
+  FONEPAY_BASE_URL?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1000)
+  @Max(60000)
+  PAYMENT_REQUEST_TIMEOUT_MS?: number;
+
   @IsOptional()
   @IsInt()
   @Min(1000)
@@ -198,6 +245,7 @@ const NUMERIC_KEYS = [
   'REFRESH_TOKEN_TTL_DAYS',
   'REFRESH_TOKEN_SESSION_TTL_HOURS',
   'PASSWORD_RESET_TTL_MINUTES',
+  'PAYMENT_REQUEST_TIMEOUT_MS',
 ] as const;
 
 /**
